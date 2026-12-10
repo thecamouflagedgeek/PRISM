@@ -47,7 +47,7 @@ jobs:
           cp .env.example .env
           KEY=$(python3 -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
           SALT=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
-          sed -i -e "s|^PRISM_DOCUMENT_ENCRYPTION_KEY=.*|PRISM_DOCUMENT_ENCRYPTION_KEY=$KEY|" \n                 -e "s|^PRISM_ACCOUNT_REFERENCE_SALT=.*|PRISM_ACCOUNT_REFERENCE_SALT=$SALT|" .env
+          sed -i -e "s|^PRISM_DOCUMENT_ENCRYPTION_KEY=.*|PRISM_DOCUMENT_ENCRYPTION_KEY=$KEY|" -e "s|^PRISM_ACCOUNT_REFERENCE_SALT=.*|PRISM_ACCOUNT_REFERENCE_SALT=$SALT|" .env
       - run: docker compose up --build -d --wait
       - run: curl -fsS http://localhost:8080/api/ready
       - run: docker compose logs backend > backend.log
