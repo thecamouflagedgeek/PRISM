@@ -80,7 +80,19 @@ These need commercial or regulatory access PRISM does not have. Each has an inte
 * No rate limiting by IP. OTP abuse is limited per phone number (attempts, cooldown, hourly cap).
 * RBI and DPDPA references in the UI need legal review before any compliance claim.
 
-## 7. Future work (priority order)
+## 7. Dependency security (audit of 13 Nov 2026)
+
+`pip-audit` initially reported advisories in pillow 12.3.0, cryptography 49.0.0, python-dotenv 1.2.1
+and protobuf 5.26.1; `npm audit` reported 5 (axios, @babel/core and others). Fixed by upgrading to
+pillow 13.0.0, cryptography 50.0.0, python-dotenv 1.2.2 and `npm audit fix` (npm: 0 remaining).
+
+**Accepted risk: protobuf 5.26.1 (PYSEC-2026-1805, PYSEC-2026-1806).** It is pinned below 5.27 by
+`ortools<9.12`, which is required by optbinning 0.20.1, which is needed to unpickle the hash-protected
+`scoring/artifacts/binning.pkl`. PRISM never parses protobuf from untrusted input; protobuf is used
+only inside the OR-Tools solver during model fitting. Upgrading optbinning to 1.0.0 requires
+re-validating that the frozen binning artefact loads and transforms identically. That is future work.
+
+## 8. Future work (priority order)
 
 1. Run `docker compose up` and the CI workflow on a Docker host; publish the repository privately.
 2. Obtain a licensed Indian lending dataset; validate and recalibrate the index, or replace it

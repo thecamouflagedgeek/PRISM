@@ -5,6 +5,7 @@ alembic==1.20.1
 annotated-doc==0.0.6
 annotated-types==0.8.0
 anyio==4.16.0
+CacheControl==0.14.4
 certifi==2026.10.23
 cffi==2.1.1
 charset-normalizer==3.5.2
@@ -12,7 +13,7 @@ clarabel==0.11.1
 click==8.5.1
 colorama==0.4.6
 contourpy==1.4.0
-cryptography==49.0.0
+cryptography==50.0.0
 cvxpy==1.9.3
 cycler==0.12.1
 fastapi==0.140.7
@@ -45,8 +46,9 @@ pdfminer.six==20260107
 pdfplumber==0.11.10
 pgserver==0.1.4
 pikepdf==10.10.0
-pillow==12.3.0
-platformdirs==4.14.5
+pillow==13.0.0
+pip_api==0.0.35
+pip_audit==2.10.1
 pluggy==1.7.0
 protobuf==5.26.1
 psutil==7.2.2
@@ -61,7 +63,7 @@ pypdfium2==5.15.2
 pytesseract==0.3.13
 pytest==9.1.1
 python-dateutil==2.9.0.post0
-python-dotenv==1.2.1
+python-dotenv==1.2.2
 python-multipart==0.0.32
 qdldl==0.1.9.post1
 reportlab==5.0.1
