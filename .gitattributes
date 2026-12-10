@@ -12,3 +12,12 @@
 *.docx binary
 *.pptx binary
 *.zip binary
+
+# Hash-protected research artefacts and fixtures: stored BYTE-EXACT (no EOL conversion).
+# Their recorded SHA-256 values were computed over the CRLF bytes of the original
+# developers' Windows checkout; any EOL conversion breaks verification on other platforms.
+backend/phase2/outputs/** -text
+backend/phase3/outputs/** -text
+backend/scoring/artifacts/** -text
+backend/test_fixtures/** -text
+tests/fixtures/** -text

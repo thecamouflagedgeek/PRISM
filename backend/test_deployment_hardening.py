@@ -273,4 +273,5 @@ def test_backend_env_file_is_loaded_before_startup_validation(tmp_path):
     assert subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode == 0
     source = (ROOT / "core" / "config.py").read_text()
     assert 'load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)' in source
+    assert os.environ.get("PRISM_SKIP_DOTENV") == "1"  # tests are isolated from backend/.env
     assert source.index("load_dotenv(") < source.index("def load_settings")

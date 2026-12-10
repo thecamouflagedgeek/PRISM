@@ -7,7 +7,8 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 # Load backend/.env regardless of the current working directory
 ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
-load_dotenv(dotenv_path=ENV_PATH)
+if os.getenv("PRISM_SKIP_DOTENV", "").lower() not in {"1", "true", "yes", "on"}:
+    load_dotenv(dotenv_path=ENV_PATH)
 
 DATABASE_URL = os.getenv("PRISM_DATABASE_URL")
 

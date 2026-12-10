@@ -66,6 +66,8 @@ def pytest_configure(config):
     storage = tempfile.mkdtemp(prefix="prism-test-storage-")
     _STATE["storage"] = storage
     os.environ.update({
+        # Never read the developer's backend/.env during tests.
+        "PRISM_SKIP_DOTENV": "1",
         "PRISM_ENV": "test",
         "PRISM_DOCUMENT_STORAGE_ROOT": storage,
         "PRISM_LENDER_PHONES": os.getenv("PRISM_LENDER_PHONES", "+919000000001"),

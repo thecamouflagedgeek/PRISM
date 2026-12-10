@@ -11,7 +11,8 @@ config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+if os.getenv("PRISM_SKIP_DOTENV", "").lower() not in {"1", "true", "yes", "on"}:
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 url = config.attributes.get("database_url") or os.getenv("PRISM_DATABASE_URL")
 if not url:
     raise RuntimeError("PRISM_DATABASE_URL is not set; cannot run migrations")

@@ -16,10 +16,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+TRUE_VALUES = {"1", "true", "yes", "on"}
+
 # Load backend/.env (if present) before anything reads the environment. Real
 # environment variables always win over the file (override=False), so
 # containers and CI are unaffected.
-load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
+if os.getenv("PRISM_SKIP_DOTENV", "").lower() not in TRUE_VALUES:  # the test harness sets this
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 TRUE ={"1", "true", "yes", "on"}
 VALID_ENVS = {"development", "test", "demo", "production"}
