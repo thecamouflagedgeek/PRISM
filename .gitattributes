@@ -1,6 +1,14 @@
+# Normalise to LF in the repository AND the working tree on every OS.
+# Hash-protected artefacts (scoring/artifacts/manifest.json, phase2 outputs)
+# are verified against their LF bytes; shell scripts must be LF for Docker.
+* text=auto eol=lf
 *.pdf binary
 *.PDF binary
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.pkl binary
+*.xlsx binary
+*.docx binary
+*.pptx binary
+*.zip binary
