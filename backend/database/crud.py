@@ -1,6 +1,5 @@
 import hashlib
 import os
-import shutil
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -76,6 +75,19 @@ def create_application(db: Session, user_id: int, *, commit: bool = True):
 # CONSENTS
 # ==========================
 
+def latest_consent(db: Session, application_id: int):
+    """The authoritative consent record: the most recent row for the application."""
+    return (db.query(Consent).filter(Consent.application_id == application_id)
+            .order_by(Consent.consent_timestamp.desc(), Consent.consent_id.desc()).first())
+
+
+def has_active_consent(consent, *categories: str) -> bool:
+    """True when the record is not withdrawn and DPDPA plus every named category is granted."""
+    if consent is None or consent.withdrawn_at is not None or not consent.dpdpa_consent:
+        return False
+    return all(bool(getattr(consent, f"{category}_consent")) for category in categories)
+
+
 def save_consent(
     db: Session,
     application_id: int,
@@ -83,57 +95,32 @@ def save_consent(
     salary_consent: bool,
     utility_consent: bool,
     dpdpa_consent: bool,
+    consent_version: str = "v1.1",
 ):
-    # ----------------------------------
-    # Check if consent already exists
-    # ----------------------------------
-
-    consent = (
-        db.query(Consent)
-        .filter(
-            Consent.application_id == application_id
-        )
-        .first()
-    )
-
-    # ----------------------------------
-    # UPDATE Existing Record
-    # ----------------------------------
-
-    if consent:
-
-        consent.bank_consent = bank_consent
-        consent.salary_consent = salary_consent
-        consent.utility_consent = utility_consent
-        consent.dpdpa_consent = dpdpa_consent
-        consent.consent_version = "v1.0"
-        consent.consent_timestamp = datetime.utcnow()
-
-        db.commit()
-        db.refresh(consent)
-
-        return consent
-
-    # ----------------------------------
-    # CREATE New Record
-    # ----------------------------------
-
+    """Append a new consent record (history is never overwritten)."""
     consent = Consent(
         application_id=application_id,
         bank_consent=bank_consent,
         salary_consent=salary_consent,
         utility_consent=utility_consent,
         dpdpa_consent=dpdpa_consent,
-        consent_version="v1.0",
-        consent_timestamp=datetime.utcnow()
+        consent_version=consent_version,
+        consent_timestamp=datetime.utcnow(),
     )
-
     db.add(consent)
-
     db.commit()
-
     db.refresh(consent)
+    return consent
 
+
+def withdraw_consent(db: Session, application_id: int):
+    now = datetime.utcnow()
+    consent = Consent(application_id=application_id, bank_consent=False, salary_consent=False,
+                      utility_consent=False, dpdpa_consent=False, consent_version="withdrawal",
+                      consent_timestamp=now, withdrawn_at=now)
+    db.add(consent)
+    db.commit()
+    db.refresh(consent)
     return consent
 
 def save_risk_score(
@@ -228,6 +215,10 @@ def mark_application_assessed(db: Session, application_id: int):
 # DOCUMENTS
 # ==========================
 
+def _storage_root() -> Path:
+    return Path(os.getenv("PRISM_DOCUMENT_STORAGE_ROOT") or Path(__file__).resolve().parents[1] / "storage")
+
+
 def save_document(
     db: Session,
     application_id: int,
@@ -237,20 +228,18 @@ def save_document(
     parser_version: str = "v1.0",
     storage_provider: str = "LOCAL",
 ):
-    # Generate hash from file path + timestamp
-    with open(storage_path, "rb") as f:
-        document_hash = hashlib.sha256(
-            f.read()
-        ).hexdigest()
+    """Copy an uploaded file into durable storage, encrypted when a key is configured."""
+    from core.document_crypto import encrypt_bytes, encryption_label
 
     source_path = Path(storage_path)
-    document_hash = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    raw = source_path.read_bytes()
+    document_hash = hashlib.sha256(raw).hexdigest()
     safe_suffix = source_path.suffix.lower()[:10]
-    storage_root = Path(os.getenv("PRISM_DOCUMENT_STORAGE_ROOT", Path(__file__).resolve().parents[1] / "storage"))
-    storage_dir = storage_root / f"application_{application_id}"
+    storage_dir = _storage_root() / f"application_{application_id}"
     storage_dir.mkdir(parents=True, exist_ok=True)
-    durable_path = storage_dir / f"{document_hash[:20]}_{uuid4().hex[:8]}{safe_suffix}"
-    shutil.copyfile(source_path, durable_path)
+    label = encryption_label()
+    durable_path = storage_dir / f"{document_hash[:20]}_{uuid4().hex[:8]}{safe_suffix}{'.enc' if label != 'NONE' else ''}"
+    durable_path.write_bytes(encrypt_bytes(raw))
 
     document = Document(
         application_id=application_id,
@@ -261,7 +250,8 @@ def save_document(
         document_hash=document_hash,
         parser_version=parser_version,
         processing_status="UPLOADED",
-        storage_provider=storage_provider
+        storage_provider=storage_provider,
+        storage_encryption=label,
     )
 
     db.add(document)
@@ -269,6 +259,26 @@ def save_document(
     db.refresh(document)
 
     return document
+
+
+def delete_application_documents(db: Session, application_id: int, reason: str) -> int:
+    """Remove stored files for an application and mark the rows deleted (metadata kept for audit)."""
+    now = datetime.utcnow()
+    rows = db.query(Document).filter(Document.application_id == application_id, Document.deleted_at.is_(None)).all()
+    for row in rows:
+        try:
+            if row.storage_path:
+                Path(row.storage_path).unlink(missing_ok=True)
+        except OSError:
+            pass
+        row.deleted_at = now
+        row.processing_status = "DELETED"
+        row.storage_path = None
+    if rows:
+        save_audit_event(db, application_id, "documents_deleted", "document", "success",
+                         {"count": len(rows), "reason": reason}, commit=False)
+    db.commit()
+    return len(rows)
 
 
 def update_document_status(

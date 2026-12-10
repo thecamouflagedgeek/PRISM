@@ -75,6 +75,10 @@ class Consent(Base):
 
     consent_timestamp = Column(TIMESTAMP)
 
+    # Append-only history (PRISM-Deployment): the latest row per application is
+    # authoritative; a withdrawal is recorded as a new row with withdrawn_at set.
+    withdrawn_at = Column(TIMESTAMP)
+
 
 # ==========================
 # DOCUMENTS
@@ -105,6 +109,10 @@ class Document(Base):
     processing_status = Column(String)
 
     storage_provider = Column(String)
+
+    # PRISM-Deployment: at-rest protection and retention bookkeeping.
+    storage_encryption = Column(String(20), nullable=False, default="NONE", server_default="NONE")
+    deleted_at = Column(TIMESTAMP)
 
 # ==========================
 # EXTRACTED FEATURES
@@ -283,4 +291,60 @@ class BankCashflowAssessment(Base):
     reason_codes = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     validation_status = Column(String(32), nullable=False)
     result_json = Column(JSONB, nullable=False)
+    created_at = Column(TIMESTAMP, nullable=False)
+
+
+# ==========================
+# AUTHENTICATION (PRISM-Deployment)
+# ==========================
+class AuthOtpChallenge(Base):
+    """One OTP challenge. Only a salted hash of the code is stored."""
+    __tablename__ = "auth_otp_challenges"
+    __table_args__ = (Index("ix_auth_otp_phone_created", "phone_e164", "created_at"), {"schema": "prism"})
+
+    challenge_id = Column(Integer, primary_key=True)
+    phone_e164 = Column(String(20), nullable=False)
+    role = Column(String(20), nullable=False)
+    otp_hash = Column(String(64), nullable=False)
+    created_at = Column(TIMESTAMP, nullable=False)
+    expires_at = Column(TIMESTAMP, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    consumed_at = Column(TIMESTAMP)
+
+
+class AuthSession(Base):
+    """Server-side session. The bearer token itself is never stored, only its SHA-256.
+
+    No foreign keys on purpose: sessions are written on their own connection and
+    must not depend on transaction visibility of the referenced rows.
+    """
+    __tablename__ = "auth_sessions"
+    __table_args__ = (Index("ix_auth_sessions_expires", "expires_at"), {"schema": "prism"})
+
+    token_sha256 = Column(String(64), primary_key=True)
+    phone_e164 = Column(String(64), nullable=False)
+    role = Column(String(20), nullable=False)
+    user_id = Column(Integer)
+    application_id = Column(Integer)
+    created_at = Column(TIMESTAMP, nullable=False)
+    expires_at = Column(TIMESTAMP, nullable=False)
+    revoked_at = Column(TIMESTAMP)
+
+
+class DocumentFingerprint(Base):
+    """Privacy-preserving identifiers used for cross-applicant duplicate review."""
+    __tablename__ = "document_fingerprints"
+    __table_args__ = (
+        Index("ix_doc_fp_hash", "document_hash"),
+        Index("ix_doc_fp_account", "account_reference_token"),
+        {"schema": "prism"},
+    )
+
+    fingerprint_id = Column(Integer, primary_key=True)
+    document_id = Column(Integer, ForeignKey("prism.documents.document_id"), nullable=False)
+    application_id = Column(Integer, ForeignKey("prism.applications.application_id"), nullable=False)
+    user_id = Column(Integer, ForeignKey("prism.users.user_id"), nullable=False)
+    document_type = Column(String(40), nullable=False)
+    document_hash = Column(String(64), nullable=False)
+    account_reference_token = Column(String(128))
     created_at = Column(TIMESTAMP, nullable=False)
