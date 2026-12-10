@@ -33,7 +33,9 @@ services:
       PRISM_TWILIO_FROM_NUMBER: ${PRISM_TWILIO_FROM_NUMBER:-}
       PRISM_LENDER_PHONES: ${PRISM_LENDER_PHONES:-}
       PRISM_DOCUMENT_ENCRYPTION_KEY: ${PRISM_DOCUMENT_ENCRYPTION_KEY:-}
-      PRISM_ACCOUNT_REFERENCE_SALT: ${PRISM_ACCOUNT_REFERENCE_SALT:-}
+      # Required: without it multi-statement bank statements cannot be linked and every bank
+      # assessment fails closed with "Review Required".
+      PRISM_ACCOUNT_REFERENCE_SALT: ${PRISM_ACCOUNT_REFERENCE_SALT:?set PRISM_ACCOUNT_REFERENCE_SALT in .env (any long random string)}
       ENABLE_EXPERIMENTAL_SHADOW_SCORING: ${ENABLE_EXPERIMENTAL_SHADOW_SCORING:-false}
       PRISM_CORS_ORIGINS: http://localhost:${PRISM_WEB_PORT:-8080}
     volumes:

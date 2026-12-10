@@ -32,6 +32,8 @@ Edit `.env`:
 * `PRISM_DOCUMENT_ENCRYPTION_KEY` — generate:
   `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
 * `PRISM_ACCOUNT_REFERENCE_SALT` — any long random string (`python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+  **Required** (Compose refuses to start without it): without it a borrower's statements cannot be
+  linked to one account and every bank assessment fails closed with "Review Required".
 * `PRISM_LENDER_PHONES` — lender mobile numbers allowed to sign in.
 
 ```sh

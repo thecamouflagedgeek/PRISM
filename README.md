@@ -24,8 +24,8 @@ Prerequisites: Docker Engine 24+ with Compose v2.
 ```sh
 git clone <this repository> prism && cd prism
 cp .env.example .env
-# Edit .env: set POSTGRES_PASSWORD, and for anything beyond a local trial also
-# PRISM_DOCUMENT_ENCRYPTION_KEY and PRISM_ACCOUNT_REFERENCE_SALT (see "Configuration").
+# Edit .env: set POSTGRES_PASSWORD and PRISM_ACCOUNT_REFERENCE_SALT (both required; Compose
+# refuses to start without them) and PRISM_DOCUMENT_ENCRYPTION_KEY (see "Configuration").
 docker compose up --build -d --wait
 ```
 
