@@ -12,6 +12,13 @@ from phase2.credit_parser.document_extraction import extract_document_text
 from route.assessment_routes import process_bank_doc
 from test_credit_card_document_assessment import postgres_demo, multipart
 
+
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
+
 ROOT = Path(__file__).parent / 'test_fixtures' / 'aarav_original'
 TRUTH = json.loads((ROOT / 'ground_truth.json').read_text())
 

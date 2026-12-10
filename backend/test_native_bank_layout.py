@@ -148,6 +148,13 @@ def test_consented_preview_and_auto_index(postgres_demo):
 
 from test_credit_card_document_assessment import postgres_demo
 
+
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
+
 def test_authorized_sbi_sample_against_source_words():
  import re,pandas as pd
  p=Path(__file__).parents[1]/'data'/'real world'/'448392605-Bank-Statement-1.pdf'

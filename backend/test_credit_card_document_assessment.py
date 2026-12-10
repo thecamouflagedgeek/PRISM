@@ -23,6 +23,13 @@ from phase2.credit_parser.document_extraction import (
 from services.ocr_service import get_ocr_engine
 
 
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
+
+
 BACKEND = Path(__file__).resolve().parent
 FIXTURES = BACKEND / "phase2" / "outputs" / "synthetic_statement_fixtures"
 GROUND_TRUTH = json.loads((FIXTURES / "ground_truth.json").read_text(encoding="utf-8"))

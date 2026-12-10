@@ -11,6 +11,13 @@ from database.models import Application, User
 from main import app
 
 
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
+
+
 @pytest.fixture
 def postgres_demo():
     connection = engine.connect()

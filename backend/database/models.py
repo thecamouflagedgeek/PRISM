@@ -4,6 +4,7 @@ from sqlalchemy import (
     Integer,
     String,
     Boolean,
+    BigInteger,
     TIMESTAMP,
     Text,
     Numeric,
@@ -29,6 +30,11 @@ class User(Base):
     email = Column(String)
     phone = Column(String, unique=True)
     created_at = Column(TIMESTAMP)
+    # Authenticator-app (TOTP) secret, Fernet-encrypted with a key derived from PRISM_SECRET_KEY.
+    totp_secret_encrypted = Column(Text)
+    totp_confirmed_at = Column(TIMESTAMP)
+    # Last accepted 30-second time step; a code is never accepted twice.
+    totp_last_step = Column(BigInteger)
 
 
 # ==========================
@@ -300,16 +306,51 @@ class BankCashflowAssessment(Base):
 class AuthOtpChallenge(Base):
     """One OTP challenge. Only a salted hash of the code is stored."""
     __tablename__ = "auth_otp_challenges"
-    __table_args__ = (Index("ix_auth_otp_phone_created", "phone_e164", "created_at"), {"schema": "prism"})
+    __table_args__ = (Index("ix_auth_otp_phone_created", "phone_e164", "created_at"),
+                      Index("ix_auth_otp_ip_created", "client_ip", "created_at"), {"schema": "prism"})
 
     challenge_id = Column(Integer, primary_key=True)
     phone_e164 = Column(String(20), nullable=False)
     role = Column(String(20), nullable=False)
-    otp_hash = Column(String(64), nullable=False)
+    # HMAC-SHA256 of the code for delivered codes; NULL for authenticator-app (TOTP) challenges.
+    otp_hash = Column(String(64))
+    method = Column(String(32), nullable=False, default="code", server_default="code")
+    destination = Column(String(254))
+    client_ip = Column(String(64))
     created_at = Column(TIMESTAMP, nullable=False)
     expires_at = Column(TIMESTAMP, nullable=False)
     attempts = Column(Integer, nullable=False, default=0, server_default="0")
     consumed_at = Column(TIMESTAMP)
+
+
+class StaffAccount(Base):
+    """Lender and administrator accounts, managed with ``python -m scripts.manage_users``."""
+    __tablename__ = "staff_accounts"
+    __table_args__ = (CheckConstraint("role IN ('lender', 'admin')", name="ck_staff_accounts_role"),
+                      {"schema": "prism"})
+
+    staff_id = Column(Integer, primary_key=True)
+    phone_e164 = Column(String(20), nullable=False, unique=True)
+    role = Column(String(20), nullable=False)
+    full_name = Column(String(200))
+    active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(TIMESTAMP, nullable=False)
+    updated_at = Column(TIMESTAMP, nullable=False)
+
+
+class SecurityEvent(Base):
+    """Append-only log of sign-in and account-management actions. Never holds codes or secrets."""
+    __tablename__ = "security_events"
+    __table_args__ = (Index("ix_security_events_time", "event_time"), {"schema": "prism"})
+
+    event_id = Column(Integer, primary_key=True)
+    event_time = Column(TIMESTAMP, nullable=False)
+    action = Column(String(80), nullable=False)
+    outcome = Column(String(20), nullable=False)
+    actor = Column(String(64))
+    role = Column(String(20))
+    client_ip = Column(String(64))
+    details = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
 
 
 class AuthSession(Base):

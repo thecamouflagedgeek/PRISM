@@ -10,7 +10,12 @@ router = APIRouter(prefix="/integrations", tags=["Operations"])
 def status():
     """Which external services are connected. Not-configured services never produce results."""
     s = load_settings()
-    sms = {"key": "sms_otp", "service": "SMS OTP delivery", "configured": s.otp_provider == "twilio",
-           "status": "CONFIGURED" if s.otp_provider == "twilio" else "DEVELOPMENT_CONSOLE_ONLY",
-           "requirement": "PRISM_OTP_PROVIDER=twilio with Twilio credentials"}
-    return {"integrations": [sms] + integration_status()}
+    from auth.providers import describe
+    from core.config import otp_provider_problems
+    method = describe(s)
+    problems = otp_provider_problems(s)
+    sign_in = {"key": "sign_in_codes", "service": f"Sign-in codes ({method['channel']})",
+               "provider": s.otp_provider, "configured": not problems,
+               "status": "CONFIGURED" if not problems else "NOT_CONFIGURED",
+               "requirement": "See docs/OTP_OPTIONS.md" if problems else None}
+    return {"integrations": [sign_in] + integration_status()}

@@ -26,7 +26,7 @@ app.add_middleware(
     allow_origins=sorted(set(settings.cors_origins + [
         "http://localhost:5173", "http://localhost:5174",
         "http://127.0.0.1:5173", "http://127.0.0.1:5174",
-    ])) if not settings.is_production else settings.cors_origins,
+    ])) if settings.env == "development" else settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -98,19 +98,6 @@ def ready():
     if problems:
         raise HTTPException(status_code=503, detail={"status": "not_ready", "problems": problems})
     return {"status": "ready", **detail}
-
-
-if settings.phase4_demo:
-    from phase4.demo_api import router as phase4_demo_router, readiness as phase4_readiness
-
-    app.include_router(phase4_demo_router)
-
-    @app.get("/phase4/ready", tags=["Operations"])
-    def phase4_ready():
-        is_ready, detail = phase4_readiness()
-        if not is_ready:
-            raise HTTPException(status_code=503, detail=detail)
-        return {"status": "ready", **detail}
 
 
 @app.get("/")

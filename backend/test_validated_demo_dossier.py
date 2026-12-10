@@ -8,6 +8,13 @@ from phase2.credit_parser.document_extraction import extract_labeled_fields
 from route.assessment_routes import process_bank_doc
 from test_credit_card_document_assessment import postgres_demo, multipart
 
+
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
+
 ROOT = Path(__file__).parents[1] / 'tests/fixtures/prism_demo_validated'
 MANIFEST = json.loads((ROOT/'manifest.json').read_text())
 TRUTH = json.loads((ROOT/'ground_truth.json').read_text())

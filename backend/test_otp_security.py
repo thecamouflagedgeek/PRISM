@@ -2,8 +2,8 @@
 
 PRISM-Deployment rewrite of the original in-memory tests; every original
 property is retained (secure 6-digit code, no stdout, single use, expiry,
-development-only labelled logging, fail-closed outside development, no logging
-under pytest) and lockout, cooldown, hashing and normalisation are added.
+no code in logs, fail-closed when delivery is not configured) and lockout, cooldown,
+keyed hashing and normalisation are added.
 """
 import io
 import logging
@@ -107,56 +107,33 @@ def test_phone_normalisation_and_masking():
     assert mask_phone("+919876543210") == "+91******3210"
 
 
-def test_development_console_logs_only_labelled_otp_and_message_is_honest(db):
-    output = io.StringIO()
-    handler = logging.StreamHandler(output)
-    logger = logging.getLogger("auth.otp")
-    logger.addHandler(handler)
-    phone = _phone()
-    env = {"PRISM_ENV": "development", "PRISM_OTP_LOGGING": "true", "PRISM_OTP_PROVIDER": "console"}
-    try:
-        with patch.dict(os.environ, env), patch("integrations.sms.os.getenv",
-                side_effect=lambda k, d=None: None if k == "PYTEST_CURRENT_TEST" else os.environ.get(k, d)), \
-             patch("auth.otp.secrets.randbelow", return_value=123456):
-            response = service.signup(db, phone)
-    finally:
-        logger.removeHandler(handler)
-        handler.close()
-    logged = output.getvalue()
-    assert "DEVELOPMENT-ONLY OTP: 223456" in logged
-    assert phone not in logged and phone[-10:] not in logged
-    assert "223456" not in response["message"]
-    assert "No SMS was sent" in response["message"]
-
-
 @pytest.mark.parametrize("env", [
-    {"PRISM_ENV": "production", "PRISM_OTP_LOGGING": "true", "PRISM_OTP_PROVIDER": "console"},
-    {"PRISM_ENV": "test", "PRISM_OTP_LOGGING": "true", "PRISM_OTP_PROVIDER": "console"},
-    {"PRISM_ENV": "development", "PRISM_OTP_PROVIDER": "console"},
-    {"PRISM_ENV": "development", "PRISM_OTP_PROVIDER": "twilio"},  # twilio without credentials
+    {"PRISM_OTP_PROVIDER": "email", "PRISM_SMTP_HOST": "", "PRISM_SMTP_FROM": ""},
+    {"PRISM_OTP_PROVIDER": "android_sms_gateway", "PRISM_SMS_GATEWAY_URL": ""},
+    {"PRISM_OTP_PROVIDER": "kannel", "PRISM_KANNEL_URL": ""},
 ])
 def test_unconfigured_delivery_fails_closed_without_creating_a_challenge(db, env):
     phone = _phone()
     with patch.dict(os.environ, env), patch("auth.otp.secrets.randbelow") as randbelow:
         with pytest.raises(HTTPException) as caught:
-            service.signup(db, phone)
+            service.signup(db, phone, email="synthetic.borrower@example.org")
     assert caught.value.status_code == 503
     randbelow.assert_not_called()
     assert db.query(AuthOtpChallenge).filter_by(phone_e164=phone).count() == 0
 
 
-def test_pytest_process_never_enables_console_otp_logging(db):
-    output = io.StringIO()
-    handler = logging.StreamHandler(output)
-    logger = logging.getLogger("auth.otp")
-    logger.addHandler(handler)
-    try:
-        with patch.dict(os.environ, {"PRISM_ENV": "development", "PRISM_OTP_LOGGING": "true",
-                                     "PYTEST_CURRENT_TEST": "test-otp-policy"}):
-            with pytest.raises(HTTPException) as caught:
-                service.signup(db, _phone())
-    finally:
-        logger.removeHandler(handler)
-        handler.close()
-    assert caught.value.status_code == 503
-    assert output.getvalue() == ""
+def test_no_code_is_ever_written_to_the_log(db, caplog):
+    sent = []
+
+    class Capture:
+        name, channel = "capture", "sms"
+
+        def send(self, destination, otp):
+            sent.append(otp)
+
+    phone = _phone()
+    with caplog.at_level(logging.DEBUG), patch("auth.service.get_sender", return_value=Capture()):
+        response = service.signup(db, phone)
+        service.verify(db, phone, sent[-1])
+    assert sent and sent[-1] not in caplog.text and sent[-1] not in str(response)
+    assert phone not in caplog.text

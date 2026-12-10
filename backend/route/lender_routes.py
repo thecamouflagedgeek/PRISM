@@ -99,6 +99,17 @@ def require_lender(session_id: str | None = Header(None)):
         raise HTTPException(status_code=401, detail="Lender session required")
     if getattr(session, "role", "borrower") != "lender":
         raise HTTPException(status_code=403, detail="Lender role required")
+    # Re-checked on every request, so removing a lender takes effect immediately.
+    from auth.staff import may_sign_in_as_lender
+    from core.config import load_settings
+    from database.db import SessionLocal
+    db = SessionLocal()
+    try:
+        allowed = may_sign_in_as_lender(db, session.phone_number, load_settings())
+    finally:
+        db.close()
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Lender access has been removed for this account")
     return session
 
 

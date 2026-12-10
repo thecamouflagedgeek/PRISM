@@ -64,14 +64,15 @@ def test_migrations_downgrade_and_upgrade_round_trip_on_a_fresh_database():
         engine = create_engine(url)
         tables = set(inspect(engine).get_table_names(schema="prism"))
         assert {"users", "applications", "consents", "documents", "auth_sessions", "auth_otp_challenges",
-                "document_fingerprints", "bank_cashflow_assessments", "experimental_assessments"} <= tables
+                "document_fingerprints", "bank_cashflow_assessments", "experimental_assessments",
+                "staff_accounts", "security_events"} <= tables
         command.downgrade(cfg, "0001")
         assert "auth_sessions" not in set(inspect(engine).get_table_names(schema="prism"))
         command.downgrade(cfg, "base")
         assert "users" not in set(inspect(engine).get_table_names(schema="prism"))
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM prism.alembic_version")).scalar() == "0002"
+            assert c.execute(text("SELECT version_num FROM prism.alembic_version")).scalar() == "0003"
         engine.dispose()
     finally:
         with admin.connect() as c:
@@ -214,7 +215,7 @@ def test_linear_shap_is_exact_and_additive_on_the_frozen_golden_trace():
 def test_ready_reports_migrated_database_and_verified_artifacts():
     response = client.get("/ready")
     assert response.status_code == 200, response.text
-    assert response.json()["migration"] == "0002" and response.json()["scorecard_artifacts"] == "verified"
+    assert response.json()["migration"] == "0003" and response.json()["scorecard_artifacts"] == "verified"
 
 
 def test_no_legacy_mock_route_is_served():
@@ -234,30 +235,27 @@ def test_integrations_report_not_configured_instead_of_fabricating():
 
 
 @pytest.mark.parametrize("env,message", [
-    ({"PRISM_ENV": "production", "PRISM_OTP_PROVIDER": "console"}, "Console OTP"),
-    ({"PRISM_ENV": "production", "PRISM_OTP_PROVIDER": "twilio"}, "requires PRISM_TWILIO"),
+    ({"PRISM_OTP_PROVIDER": "twilio"}, "PRISM_OTP_PROVIDER must be one of"),
+    ({"PRISM_OTP_PROVIDER": "email", "PRISM_SMTP_HOST": ""}, "requires PRISM_SMTP_HOST"),
+    ({"PRISM_OTP_PROVIDER": "kannel", "PRISM_KANNEL_URL": ""}, "requires PRISM_KANNEL_URL"),
+    ({"PRISM_SECRET_KEY": "short"}, "PRISM_SECRET_KEY is required"),
+    ({"PRISM_ENV": "production", "PRISM_DOCUMENT_ENCRYPTION_KEY": ""}, "PRISM_DOCUMENT_ENCRYPTION_KEY is required"),
+    ({"PRISM_ENV": "production", "PRISM_CORS_ORIGINS": "*"}, "PRISM_CORS_ORIGINS must list"),
     ({"PRISM_ENV": "staging"}, "PRISM_ENV must be"),
+    ({"PRISM_ENV": "demo"}, "PRISM_ENV must be"),
 ])
-def test_production_configuration_is_refused_when_unsafe(env, message):
+def test_unsafe_or_incomplete_configuration_is_refused(env, message):
     with patch.dict(os.environ, env):
         with pytest.raises(ConfigurationError, match=message):
             validate_startup()
 
 
-def test_twilio_sender_reports_rejection_instead_of_claiming_delivery():
-    import httpx
-    from integrations.sms import DeliveryError, TwilioOtpSender
-    settings = load_settings()
-    object.__setattr__(settings, "twilio_account_sid", "ACtest")
-    object.__setattr__(settings, "twilio_auth_token", "token")
-    object.__setattr__(settings, "twilio_from_number", "+10000000000")
-    transport = httpx.MockTransport(lambda request: httpx.Response(401, json={"message": "auth"}))
-    sender = TwilioOtpSender(settings, client=httpx.Client(transport=transport))
-    with pytest.raises(DeliveryError):
-        sender.send("+919000000009", "123456")
-    ok = TwilioOtpSender(settings, client=httpx.Client(transport=httpx.MockTransport(
-        lambda request: httpx.Response(201, json={"sid": "SMx"}))))
-    ok.send("+919000000009", "123456")
+def test_complete_production_configuration_is_accepted():
+    env = {"PRISM_ENV": "production", "PRISM_OTP_PROVIDER": "totp",
+           "PRISM_DOCUMENT_ENCRYPTION_KEY": "x" * 44, "PRISM_ACCOUNT_REFERENCE_SALT": "salt-" * 8,
+           "PRISM_CORS_ORIGINS": "https://prism.example.org"}
+    with patch.dict(os.environ, env):
+        assert validate_startup().is_production
 
 
 def test_backend_env_file_is_loaded_before_startup_validation(tmp_path):

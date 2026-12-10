@@ -75,8 +75,14 @@ def pytest_configure(config):
         # Test-only HMAC salt for account-reference linkage. Several original tests silently
         # depended on a salt being present in the developer's shell.
         "PRISM_ACCOUNT_REFERENCE_SALT": os.getenv("PRISM_ACCOUNT_REFERENCE_SALT", "prism-test-only-account-salt"),
+        # Test-only secret. Sign-in tests that need another provider set it explicitly; the
+        # rest replace the SMS sender with an in-memory one (auth.service.get_sender).
+        "PRISM_SECRET_KEY": "prism-test-only-secret-key-not-for-any-real-deployment",
+        "PRISM_OTP_PROVIDER": "android_sms_gateway",
+        "PRISM_SMS_GATEWAY_URL": "http://127.0.0.1:9/message",
+        "PRISM_SMS_GATEWAY_USERNAME": "test",
+        "PRISM_SMS_GATEWAY_PASSWORD": "test",
     })
-    os.environ.pop("PRISM_OTP_LOGGING", None)
     url = _test_database_url()
     os.environ["PRISM_DATABASE_URL"] = url
     from alembic import command

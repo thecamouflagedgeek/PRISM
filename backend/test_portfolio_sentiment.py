@@ -1,4 +1,12 @@
+import pytest
 from features.portfolio_sentiment import audit_sentiment_dataset, portfolio_sentiment_status
+
+
+@pytest.fixture(autouse=True)
+def _lender_sessions_are_allow_listed(monkeypatch):
+    # These tests create lender sessions directly. Allow-listing itself is tested in test_otp_providers.py.
+    monkeypatch.setattr("auth.staff.may_sign_in_as_lender", lambda *args, **kwargs: True)
+
 
 
 def test_sentiment_portfolio_output_is_unavailable_without_validated_inputs():
