@@ -242,3 +242,8 @@ scripts/setup_local.sh
 ```
 
 Files moved (not removed) are listed by `git diff --stat -M main..final-handover`.
+
+Note: commit 769d3ae ("Pin every backend package in the lock file and build the image from it")
+also contains the moves of older reports into `docs/history/` and `docs/project-materials/`.
+They had been staged earlier and went into that commit by mistake. It was left as it is, not
+amended, because history is not rewritten on this branch.

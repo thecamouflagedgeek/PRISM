@@ -113,10 +113,9 @@ docker compose exec db psql -U prism -d prism -c "SELECT event_timestamp, action
 ## Changing the address or port
 
 Set `PRISM_PUBLIC_URL` (the address people type, for example `http://10.10.1.20:8080`) and
-`PRISM_WEB_PORT` in `.env`, then `docker compose up -d`. The browser address must match
-`PRISM_PUBLIC_URL` exactly, because the backend only accepts requests from that origin.
-Native install: `start_native.ps1 -WebPort 8090`, and set `PRISM_CORS_ORIGINS` in `backend/.env`
-if you open it under a different address than `http://localhost:8080`.
+`PRISM_WEB_PORT` in `.env`, then `docker compose up -d`. `PRISM_PUBLIC_URL` is also the
+allowed browser origin (CORS). The web UI and the API share one address, so the UI keeps working
+under other addresses for the same server. Native install: `start_native.ps1 -WebPort 8090`.
 
 For use outside a closed lab network, put PRISM behind HTTPS (for example IIT's reverse proxy)
 and set `PRISM_PUBLIC_URL` to the `https://` address.

@@ -1,6 +1,6 @@
 # Database and migrations
 
-PostgreSQL 14+ (tested on 16.2). All objects live in schema `prism`. Migrations are managed by
+PostgreSQL 14+ (tested on 16 in Docker and on 16.2 embedded in `pgserver` for the native install). All objects live in schema `prism`. Migrations are managed by
 **Alembic** (`backend/alembic.ini`, `backend/database/alembic/versions/`). The URL always comes
 from `PRISM_DATABASE_URL`; it is never stored in the repository.
 
@@ -8,10 +8,10 @@ from `PRISM_DATABASE_URL`; it is never stored in the repository.
 cd backend
 alembic upgrade head        # create / upgrade
 alembic current             # show the applied revision (stored in prism.alembic_version)
-alembic downgrade 0001      # roll back the deployment hardening (destroys auth/fingerprint tables)
+alembic downgrade 0001      # roll back to the original schema (destroys auth, staff and fingerprint tables)
 ```
 
-The backend container runs `alembic upgrade head` before starting, and `/ready` returns 503
+The backend container and `scripts/run_native.py` run `alembic upgrade head` before starting, and `/ready` returns 503
 unless the database is at the head revision.
 
 ## Revisions
@@ -20,8 +20,9 @@ unless the database is at the head revision.
 |---|---|
 | `0001` | Baseline: the schema of original PRISM `main@4369405`. Equivalent to legacy SQL files 000–004, with INTEGER keys as in the ORM and the original live database. Tables: `users`, `applications`, `consents`, `documents`, `extracted_features`, `risk_scores`, `shap_explanations`, `assessment_details`, `audit_events`, `experimental_assessments`, `bank_cashflow_assessments`. |
 | `0002` | Deployment hardening: `auth_otp_challenges` (hashed OTPs, attempt counter), `auth_sessions` (SHA-256 of bearer token, expiry, revocation), `document_fingerprints` (document hash + HMAC account token for cross-applicant review), `consents.withdrawn_at` and index for append-only history, `documents.storage_encryption` and `documents.deleted_at`. |
+| `0003` | Sign-in providers and staff: `users.totp_secret_encrypted`, `totp_confirmed_at`, `totp_last_step` (authenticator app, replay protection); `auth_otp_challenges.method`, `destination`, `client_ip` and a per-IP index, `otp_hash` nullable for authenticator challenges; new tables `staff_accounts` (lender/admin accounts managed with `manage_users`) and `security_events` (sign-in and account events, masked phone, no codes). |
 
-Both revisions have tested downgrades
+All revisions have tested downgrades (head to `0001` to base)
 (`test_deployment_hardening.py::test_migrations_downgrade_and_upgrade_round_trip_on_a_fresh_database`).
 
 ## Adopting a database created by the original SQL files

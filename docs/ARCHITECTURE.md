@@ -4,19 +4,22 @@
 
 ```
  Browser (React 19 + Vite SPA, EN/HI)
-        │  HTTPS, bearer token in "session-id" header
+        │  HTTP (HTTPS when placed behind a TLS proxy), bearer token in "session-id" header
         ▼
- nginx (web container) ── /api/* ──► FastAPI backend (uvicorn, 2 workers, non-root)
+ nginx (Docker) or scripts/serve_web.py (native) ── /api/* ──► FastAPI backend (uvicorn, non-root)
                                          │
              ┌───────────────────────────┼─────────────────────────────────┐
              ▼                           ▼                                 ▼
    PostgreSQL 16 (schema prism)   Document volume (Fernet-encrypted)   OCR toolchain
    users, applications, consents,  /data/documents/application_<id>/   Tesseract + Poppler
    documents, assessments, audit,
-   auth_sessions, otp, fingerprints
+   auth_sessions, otp, staff, security
+   events, fingerprints
                                          │
+                       Sign-in code delivery (chosen by PRISM_OTP_PROVIDER): none for TOTP;
+                       SMTP server, SMS Gateway for Android phone, or Kannel (see OTP_OPTIONS.md)
                        External services (interfaces only, NOT_CONFIGURED):
-                       SMS (Twilio adapter implemented), EPFO, KYC, AML, bureau, Account Aggregator
+                       EPFO, KYC, AML, bureau, Account Aggregator
 ```
 
 One backend process type. All state that must survive restarts (sessions, OTP challenges,
@@ -27,12 +30,12 @@ per-process session cache only holds transient data used by the legacy `/assess`
 
 | Module | Responsibility |
 |---|---|
-| `main.py` | App factory: configuration validation, CORS, request IDs, generic 500 handler, `/health`, `/ready`, optional Phase 4 demo |
+| `main.py` | App factory: configuration validation, CORS, request IDs, generic 500 handler, `/health`, `/ready` (database, migrations, model hashes, OCR status) |
 | `core/config.py` | Every environment variable; production safety rules |
 | `core/session_store.py` | DB-backed sessions (SHA-256 of token), revocation, purge |
 | `core/document_crypto.py` | Fernet encryption at rest |
-| `auth/` | OTP signup/verify/logout, E.164 normalisation (`phone.py`), hashed OTP challenges (`otp.py`) |
-| `integrations/sms.py` | OTP delivery: `console` (dev only), `twilio` |
+| `auth/` | Sign-in (`service.py`, `routes.py`), E.164 normalisation (`phone.py`), hashed codes and rate limits (`otp.py`), authenticator apps (`totp.py`), provider selection (`providers.py`), staff accounts (`staff.py`), security event log (`security_log.py`) |
+| `integrations/sms.py`, `integrations/email_otp.py` | Code delivery: SMS Gateway for Android, Kannel, SMTP |
 | `integrations/external.py` | EPFO / KYC / AML / bureau / AA / sentiment interfaces (`NOT_CONFIGURED`) |
 | `route/consent.py` | Explicit, append-only consent; history; withdrawal with document deletion |
 | `route/bank_cashflow_routes.py` | **Main workflow**: preview, assessment, history, detail, what-if, PDF, tenure comparison |
@@ -45,15 +48,17 @@ per-process session cache only holds transient data used by the legacy `/assess`
 | `fraud/` | Rule-based transaction fraud indicators |
 | `document_validation/` | Cross-document consistency, PDF metadata review (`pdf_metadata.py`) |
 | `phase2/` | Research: credit-evidence contract, card parser, frozen shadow scorecard (hash-protected), `linear_shap.py` |
-| `phase3/`, `phase4/` | Research/demo artefact builders (need undistributed data) |
+| `phase3/`, `phase4/` | Research artefact builders (need undistributed data; not mounted in the app) |
 | `scoring/` | Legacy WoE-LR scorecard and validation utilities (synthetic training data) |
 | `database/` | SQLAlchemy models, CRUD, Alembic migrations, legacy SQL files |
 | `scripts/purge_expired.py` | Retention job |
+| `scripts/manage_users.py` | Staff accounts: seed-admin, add, list, disable, enable, reset-authenticator |
 | `legacy/` | Never-mounted original modules (mock routes, broken scorer), kept for provenance; not importable |
 
 ## 3. Main borrower workflow (bank cash-flow)
 
-1. `POST /auth/signup` → OTP challenge stored hashed; sent by the provider.
+0. `GET /auth/method` → which sign-in method is active (authenticator, e-mail or SMS).
+1. `POST /auth/signup` → with TOTP: first sign-in returns a QR code to enrol the app; otherwise a code is generated, stored hashed and sent by the provider.
 2. `POST /auth/verify` → user and application created atomically; session token returned.
 3. `POST /consent` → explicit bank + DPDPA consent (salary/utility optional) appended.
 4. `POST /assess/bank-cashflow/preview` → extraction review, no score.
@@ -69,7 +74,7 @@ per-process session cache only holds transient data used by the legacy `/assess`
 
 ## 4. Lender workflow
 
-Allow-listed lender numbers sign in with the `lender` role. A lender sees unassigned
+Staff accounts created with `manage_users` (or numbers in `PRISM_LENDER_PHONES`) sign in with the `lender` role; access is re-checked on every request. A lender sees unassigned
 applications and those assigned to them. Viewing, assigning, notes and information requests are
 audit events. Phone numbers are masked in all lender responses. Other lenders' cases return 403.
 
@@ -82,7 +87,7 @@ audit events. Phone numbers are masked in all lender responses. Other lenders' c
   expectation comes from the frozen training bin occupancy; additivity is tested to 1e-12.
 * Reason codes and improvement steps are derived from the contributions.
 
-## 6. API inventory (generated from the OpenAPI schema)
+## 6. API inventory
 
 Interactive documentation: `/docs` (Swagger UI) on the running backend.
 
@@ -106,16 +111,13 @@ Interactive documentation: `/docs` (Swagger UI) on the running backend.
 | GET | `/assess/financial-health/latest` | Assessment |
 | POST | `/assess/whatif` | Assessment |
 | POST | `/auth/logout` | Authentication |
+| GET | `/auth/method` | Authentication |
 | POST | `/auth/signup` | Authentication |
 | POST | `/auth/verify` | Authentication |
 | GET | `/consent` | Consent |
 | POST | `/consent` | Consent |
 | GET | `/consent/history` | Consent |
 | POST | `/consent/withdraw` | Consent |
-| GET | `/demo-fixtures` | Development synthetic fixtures |
-| GET | `/demo-fixtures/{category}/{name}` | Development synthetic fixtures |
-| GET | `/demo/loan-stacking` | Development synthetic loan-stacking demo |
-| GET | `/demo/loan-stacking/{scenario_id}` | Development synthetic loan-stacking demo |
 | POST | `/experimental/shadow-assess` | Experimental Shadow Scoring |
 | POST | `/experimental/shadow-assess/debug` | Experimental Shadow Scoring |
 | GET | `/experimental/shadow-golden-request` | Experimental Shadow Scoring |
@@ -130,9 +132,9 @@ Interactive documentation: `/docs` (Swagger UI) on the running backend.
 | GET | `/lender/portfolio/sentiment` | Lender |
 | GET | `/ready` | Operations |
 
-`/demo-fixtures*` and `/demo/loan-stacking*` return 404 unless `PRISM_ENV` is `development`/`demo`
-**and** `PRISM_DEMO_FIXTURES=true`. `/experimental/shadow-*` requires
-`ENABLE_EXPERIMENTAL_SHADOW_SCORING=true`. `/phase4/*` exists only with `ENABLE_PHASE4_DEMO=true`.
+This list was read from the running Docker stack (production settings) on 10 Dec 2026.
+`/experimental/shadow-*` (research API) appears only with `ENABLE_EXPERIMENTAL_SHADOW_SCORING=true`.
+The demo routes of earlier versions were removed (`DECISIONS.md` D11).
 
 ## 7. Frontend (`prism-frontend/`)
 
@@ -146,9 +148,9 @@ consent defaults.
 
 ## 8. Security controls (summary)
 
-Hashed OTPs with lockout, cooldown and hourly cap · hashed session tokens with expiry and
+Authenticator-app (TOTP) sign-in by default, with encrypted secrets and replay protection · hashed one-time codes (HMAC-SHA256) with expiry, lockout, cooldown, per-number and per-IP hourly caps · sign-in events in `security_events` without codes · hashed session tokens with expiry and
 revocation · role and ownership checks on every borrower route · lender case scoping and masking
 · append-only consent with withdrawal · Fernet encryption at rest · retention job · generic error
 responses (no exception text) · request IDs · production configuration refusal · non-root
-container · nginx security headers · no secrets in the repository (`.env*` ignored) ·
+container · upload type and size checks · Content-Security-Policy and other security headers · no secrets in the repository (`.env*` ignored) ·
 `pip-audit`/`npm audit` in CI.

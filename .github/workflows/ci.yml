@@ -25,7 +25,7 @@ jobs:
         # protobuf advisories PYSEC-2026-1805/1806 are an accepted risk: protobuf is pinned <5.27 by
         # ortools<9.12 (optbinning 0.20.1, needed to load the hash-protected binning.pkl) and PRISM
         # never parses untrusted protobuf input. See docs/KNOWN_LIMITATIONS.md.
-        run: pip install pip-audit && pip-audit -r backend/requirements.txt --ignore-vuln PYSEC-2026-1805 --ignore-vuln PYSEC-2026-1806
+        run: pip-audit -r backend/requirements.lock --ignore-vuln PYSEC-2026-1805 --ignore-vuln PYSEC-2026-1806
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: prism-frontend } }

@@ -21,7 +21,7 @@ Mapping of these Git identities to the fellows is not recorded in the repository
 All application code, models, research phases (Phase 2–4), fixtures and documentation in
 the first commit of this repository (`Import original PRISM main@4369405`) are the original
 team's work, imported verbatim apart from the exclusions listed in
-[docs/deployment/ORIGINAL_IMPORT.md](docs/deployment/ORIGINAL_IMPORT.md).
+[docs/history/deployment-ORIGINAL_IMPORT.md](docs/history/deployment-ORIGINAL_IMPORT.md).
 
 ## Original branches that were not merged into `main`
 
@@ -51,7 +51,7 @@ Conclusion: no branch work needed to be merged.
 
 Changes after the import commit were made on 13 Nov 2026 by the project team. They are listed in
 [CHANGELOG.md](CHANGELOG.md) and analysed file by file in
-[docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md](docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md).
+[docs/history/deployment-COMPARISON_ORIGINAL_VS_DEPLOYMENT.md](docs/history/deployment-COMPARISON_ORIGINAL_VS_DEPLOYMENT.md).
 
 ## Third-party data
 

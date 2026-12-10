@@ -1,8 +1,30 @@
 # Changelog
 
+## 1.1.0 (branch `final-handover`, 10 Dec 2026)
+
+Combined the official repository with the deployment copy and prepared it for handover to TIH
+IIT Bombay. Commit list: `git log main..final-handover`. Reasons: `docs/DECISIONS.md`.
+
+* Sign-in: authenticator app (TOTP) by default; e-mail and self-hosted SMS (SMS Gateway for
+  Android, Kannel) selectable by `PRISM_OTP_PROVIDER`. Console and Twilio providers removed.
+  Per-IP rate limit, `security_events` log, lender access re-checked on every request.
+* Staff accounts table and `manage_users` command (seed-admin, add, list, disable, enable,
+  reset-authenticator). Migration `0003`.
+* Removed demo-only pages and routes, scratch scripts, untraceable sample PDFs and tracked bytecode.
+  False security claims removed from the sign-in page.
+* Upload type and size checks on every route; timeout for the optional Ollama parser;
+  Content-Security-Policy; fonts bundled; unused frontend packages removed; npm audit clean.
+* Packaging: `setup_docker.*`, `install_native.*`, `start_native.*`, `verify.*`, backup and
+  restore scripts, offline bundle builder; complete `requirements.lock` used by Docker and CI.
+* Synthetic `samples/`, end-to-end test covering the full borrower-to-lender flow, scorecard
+  metric check against the paper.
+* Documentation rewritten (`docs/README.md`); older reports moved to `docs/history/`.
+
+## Earlier changes
+
 All changes after the import of original PRISM `main@4369405`. Dates are 2026-11-13.
-Each entry is one commit on `main`; full messages: `git log`. File-level analysis:
-[docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md](docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md).
+Commit hashes below are from the deployment copy's history (`D:\PRISM-Deployment`); the same changes were replayed onto `final-handover`; full messages: `git log`. File-level analysis:
+[docs/history/deployment-COMPARISON_ORIGINAL_VS_DEPLOYMENT.md](docs/history/deployment-COMPARISON_ORIGINAL_VS_DEPLOYMENT.md).
 
 ## 1.0.0-deployment
 
@@ -41,4 +63,4 @@ Each entry is one commit on `main`; full messages: `git log`. File-level analysi
   hardcoded scores or validation results) and the broken `core/scorer.py`; suspicious `joLib`
   dependency; UTF-16 root `requirements.txt`.
 * **Not imported:** 28 PDFs of unverified provenance and 4 bytecode files (see
-  `docs/deployment/ORIGINAL_IMPORT.md`).
+  `docs/history/deployment-ORIGINAL_IMPORT.md`).

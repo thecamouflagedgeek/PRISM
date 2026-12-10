@@ -17,11 +17,10 @@ patents, awards and exact sanction dates are unknown to the preparer.
 were updated to the verified results: Docker Compose stack healthy from a fresh clone, end-to-end
 30/30 (local and Docker), OCR tests 12/12 in the Docker image, backend 426 passed / 0 failed /
 4 skipped, GitHub Actions CI passing. Only those statements changed: milestone statuses,
-limitations and template structure are unchanged (see `docs/deployment/TESTING_AND_VALIDATION_REPORT.md` §8).
+limitations and template structure are unchanged (see `docs/history/deployment-TESTING_AND_VALIDATION_REPORT.md` §8).
 
-Technical handover documents are in [`../deployment/`](../deployment/): architecture, deployment
-manual, database, testing and validation report, known limitations and future work, and the
-Original vs PRISM-Deployment comparison report.
+Technical handover documents are now in [`../`](../README.md) (the deployment copy's manuals moved
+to [`../history/`](../history/README.md)).
 
 Sources used for project facts: `docs/PRISM - Chanakya Fellowship PPT.pptx.pdf` (team, mentor,
 affiliation, objectives), `docs/Prism PlanBook.xlsx` (milestones, responsibilities),
@@ -29,3 +28,19 @@ affiliation, objectives), `docs/Prism PlanBook.xlsx` (milestones, responsibiliti
 
 Please review before submission: the documents could not be rendered on the preparation machine
 (no LibreOffice/PowerPoint), so check layout in Word and PowerPoint.
+
+## Statements in these files that are out of date (10 Dec 2026)
+
+The three Office files were not edited during the final handover (they are the PI's templates).
+Before submission, update these points:
+
+* **SMS / OTP**: they say a Twilio SMS adapter exists but is untested, and that sign-in codes go
+  to the server log in development. Now: sign-in uses an authenticator app by default; e-mail and
+  self-hosted SMS gateways can be switched on; console and Twilio were removed
+  (`docs/OTP_OPTIONS.md`).
+* **Test figures**: "backend 426 passed" and "end-to-end 30/30" were the 13 Nov results. Current:
+  backend 435 passed, 4 skipped, 0 failed; end-to-end 44 of 44 steps on fresh native and Docker
+  installs (10 Dec 2026).
+* **Demo**: the live demo and demonstration portal mentioned as milestones were removed from the
+  application; the synthetic documents are in `samples/`.
+* **Documents**: references to `docs/deployment/` now point to `docs/` and `docs/history/`.
