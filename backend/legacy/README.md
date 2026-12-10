@@ -17,3 +17,10 @@ mounted** in the running application. They are kept for provenance only.
 Mounting any mock route would present fabricated scores or validation results
 as real outputs. The test `test_no_legacy_mock_routes_are_mounted` enforces that
 none of their paths is served.
+
+## Original dependency files
+
+| File | Original path | Why replaced |
+|---|---|---|
+| `original_root_requirements_utf16.txt` | `requirements.txt` | UTF-16 encoded; listed a different stack (paddleocr, twilio, modelscope) and omitted SQLAlchemy, psycopg2, PyMuPDF, scikit-learn, optbinning. |
+| `original_backend_lock_with_joLib.txt` | `backend/requirements-backend-py312.lock.txt` | Omitted `python-dotenv` (imported by `database/db.py`), contained the unexplained package `joLib==0.0.1` (possible typosquat of `joblib`). Replaced by `backend/requirements.txt` + `backend/requirements.lock`. |

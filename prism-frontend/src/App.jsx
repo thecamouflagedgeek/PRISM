@@ -25,9 +25,10 @@ export default function App() {
   const restoredSession = (() => { try { return JSON.parse(sessionStorage.getItem("prism_borrower_session") || "null"); } catch { return null; } })();
   const [page, setPage]       = useState(restoredSession ? "restoring" : "landing");
   const [session, setSessionState] = useState(restoredSession);   // short-lived authenticated session id
+  // No consent is pre-selected: the borrower must tick each box (DPDPA requires affirmative action).
   const [consents, setConsents] = useState({
-    bank: true, salary: false, utility: false,
-    bureau: false, dpdpa: true,
+    bank: false, salary: false, utility: false,
+    bureau: false, dpdpa: false,
   });
   const [files, setFiles]   = useState({ bank: null, salary: null, utility: null, creditCards: [] });
   const [result, setResultState] = useState(null);
@@ -80,12 +81,15 @@ export default function App() {
   }, [page, restoredSession?.session_id]);
   const go = useCallback((p) => {
     if (p === 'landing') {
+      // Revoke the server-side session(s); ignore network errors so sign-out always completes locally.
+      [session?.session_id, lenderSession?.session_id].filter(Boolean)
+        .forEach(id => api.logout(id).catch(() => {}));
       setSession(null); setLenderSession(null);
       setFiles({ bankStatements: [], creditCards: [], salary: [], utility: [] });
       setAssessmentInput(null);
     }
     setError(null); setPage(p);
-  }, [setSession, setLenderSession, setFiles, setAssessmentInput, setError, setPage]);
+  }, [session?.session_id, lenderSession?.session_id, setSession, setLenderSession, setFiles, setAssessmentInput, setError, setPage]);
 
   if (window.location.pathname === "/experimental-credit-evidence-lab") {
     return <ExperimentalCreditEvidenceLab />;

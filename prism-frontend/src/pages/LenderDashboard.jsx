@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Nav } from "../components/Nav";
 import { api } from "../services/api";
 import LoanObligationReview from "../components/LoanObligationReview";
+import EvidenceIntegrityReview from '../components/EvidenceIntegrityReview';
 import RepaymentTenureComparison from "../components/RepaymentTenureComparison";
 import PortfolioSentimentStatus from "../components/PortfolioSentimentStatus";
 import "./LenderDashboard.css";
@@ -193,6 +194,7 @@ export default function LenderDashboard({ go, lenderSession, setLenderAssessment
                 <Scorecard title="Credit research model" score={credit?.risk_score} status={credit?.status} model={credit?.model_metadata?.model_version || credit?.model_metadata?.model_name} detail={credit?.probability_of_default == null ? "No validated probability shown" : `Research output · PD ${(Number(credit.probability_of_default) * 100).toFixed(2)}%`} description="Frozen experimental output. Not validated for Indian lending decisions and not an approval recommendation." />
               </div></section>
               {bank && <LoanObligationReview data={bank.loan_obligation_review || {status: "NOT_AVAILABLE", observed_signal: "This saved assessment predates the recurring payment review. Missing results do not indicate that no obligations exist."}}/>}
+    {bank && <EvidenceIntegrityReview cross={bank.cross_application_review} authenticity={bank.document_authenticity_review}/>}
               {bank && <RepaymentTenureComparison applicationId={assessment.application_id} assessmentId={bank.assessment_id} session={lenderSession} viewerMode/>}
 
               <section className="lender-detail-section"><div className="lender-section-title"><span>DOCUMENTS AND SOURCE CHECKS</span><h3>Evidence received</h3></div>

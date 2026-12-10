@@ -1,0 +1,57 @@
+# PRISM full stack: PostgreSQL + backend (runs migrations on start) + web UI.
+#   cp .env.example .env   # then edit secrets
+#   docker compose up --build
+# Web UI: http://localhost:${PRISM_WEB_PORT:-8080}   API (via proxy): /api
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-prism}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-prism}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-prism} -d ${POSTGRES_DB:-prism}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PRISM_DATABASE_URL: postgresql://${POSTGRES_USER:-prism}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-prism}
+      PRISM_ENV: ${PRISM_ENV:-development}
+      PRISM_OTP_PROVIDER: ${PRISM_OTP_PROVIDER:-console}
+      PRISM_OTP_LOGGING: ${PRISM_OTP_LOGGING:-true}
+      PRISM_TWILIO_ACCOUNT_SID: ${PRISM_TWILIO_ACCOUNT_SID:-}
+      PRISM_TWILIO_AUTH_TOKEN: ${PRISM_TWILIO_AUTH_TOKEN:-}
+      PRISM_TWILIO_FROM_NUMBER: ${PRISM_TWILIO_FROM_NUMBER:-}
+      PRISM_LENDER_PHONES: ${PRISM_LENDER_PHONES:-}
+      PRISM_DOCUMENT_ENCRYPTION_KEY: ${PRISM_DOCUMENT_ENCRYPTION_KEY:-}
+      PRISM_ACCOUNT_REFERENCE_SALT: ${PRISM_ACCOUNT_REFERENCE_SALT:-}
+      ENABLE_EXPERIMENTAL_SHADOW_SCORING: ${ENABLE_EXPERIMENTAL_SHADOW_SCORING:-false}
+      PRISM_CORS_ORIGINS: http://localhost:${PRISM_WEB_PORT:-8080}
+    volumes:
+      - documents:/data/documents
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./prism-frontend
+      args:
+        VITE_API_URL: /api
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${PRISM_WEB_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  documents:

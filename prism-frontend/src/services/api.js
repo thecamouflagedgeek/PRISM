@@ -40,6 +40,10 @@ export const api = {
   verifyOtp: (phone_number, otp, role = "borrower") => request("/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone_number, otp, role }) }),
   recordConsent: (payload) => request("/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
   borrowerConsent: (sessionId) => request('/consent', { headers: { 'session-id': sessionId } }),
+  consentHistory: (sessionId) => request('/consent/history', { headers: { 'session-id': sessionId } }),
+  withdrawConsent: (sessionId) => request('/consent/withdraw', { method: 'POST', headers: { 'session-id': sessionId } }),
+  logout: (sessionId) => request('/auth/logout', { method: 'POST', headers: { 'session-id': sessionId } }),
+  integrationsStatus: () => request('/integrations/status'),
   assess: ({ sessionId, files, passwords = {} }) => {
     if (!sessionId) throw new Error("Your session has expired. Please log in again.");
     if (!files?.bank) throw new Error("A bank statement is required to run an assessment.");

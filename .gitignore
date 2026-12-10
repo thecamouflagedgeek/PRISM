@@ -87,3 +87,10 @@ __pycache__/
 Thumbs.db
 temp_page.jpg
 /backend/temp_page.jpg
+
+# PRISM-Deployment additions
+/.local-postgres/
+*.backup
+*.dump
+*.sql.gz
+/backend/.env

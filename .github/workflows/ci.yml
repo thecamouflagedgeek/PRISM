@@ -1,0 +1,48 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: prism, POSTGRES_PASSWORD: prism, POSTGRES_DB: prism }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U prism" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr poppler-utils
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Backend tests (isolated database created per run, migrated with Alembic)
+        working-directory: backend
+        env: { PRISM_TEST_DATABASE_URL: "postgresql://prism:prism@localhost:5432/prism" }
+        run: python -m pytest -q -rs
+      - name: Root unit tests
+        run: python -m pytest -q tests --ignore=tests/legacy_stale -p no:cacheprovider
+      - name: Dependency vulnerability audit
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: prism-frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose up --build -d --wait
+      - run: curl -fsS http://localhost:8080/api/ready
+      - run: docker compose logs backend > backend.log
+      - run: pip install httpx && python scripts/e2e_smoke.py --base-url http://localhost:8080/api --otp-command "docker compose logs backend"
+      - if: always()
+        run: docker compose logs

@@ -25,6 +25,28 @@ const dateTime = value => value ? new Date(value).toLocaleString('en-IN', {
 }) : 'Date unavailable';
 const monthName = value => value ? new Date(`${value}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) : '—';
 
+function ConsentControls({ session, go }) {
+  const [confirming, setConfirming] = useState(false);
+  const [status, setStatus] = useState('');
+  const withdraw = async () => {
+    try {
+      const result = await api.withdrawConsent(session.session_id);
+      setStatus(`Consent withdrawn. ${result.documents_deleted} stored document(s) deleted.`);
+      setTimeout(() => go('landing'), 1500);
+    } catch (error) { setStatus(error.message); }
+  };
+  return <section className="borrower-panel" aria-label="Your consent">
+    <h2>Your consent</h2>
+    <p>You can withdraw consent at any time. PRISM will delete the documents you uploaded and stop any further processing.
+       Assessment results already produced are kept as a record and are not recalculated.</p>
+    {!confirming ? <button type="button" className="secondary-button" onClick={() => setConfirming(true)}>Withdraw consent and delete my documents</button>
+      : <p><strong>Are you sure?</strong>{' '}
+          <button type="button" className="secondary-button" onClick={withdraw}>Yes, withdraw</button>{' '}
+          <button type="button" className="secondary-button" onClick={() => setConfirming(false)}>Cancel</button></p>}
+    {status && <p role="status">{status}</p>}
+  </section>;
+}
+
 export default function BorrowerDashboard({ session, go, setResult, setError, setFiles, setAssessmentInput }) {
   const [active, setActive] = useState('overview');
   const [dashboard, setDashboard] = useState(null);
@@ -242,6 +264,7 @@ export default function BorrowerDashboard({ session, go, setResult, setError, se
           </section>}
         </>}
         <footer className="borrower-dashboard-footer">PRISM scores describe observed patterns in the documents you shared. They are experimental, not bureau scores or lending decisions.<span>Secure session · Application {dashboard?.application_id || session?.application_id || '—'}</span></footer>
+        <ConsentControls session={session} go={go} />
       </main>
     </div>
   </div>;
