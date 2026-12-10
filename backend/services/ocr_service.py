@@ -52,9 +52,7 @@ class OCRService:
             if len(text.strip()) > 100:
                 return self.clean_text(text), 1.0
 
-            poppler_cmd = shutil.which("pdftoppm")
-            poppler_dir = os.getenv("POPPLER_PATH") or (os.path.dirname(poppler_cmd) if poppler_cmd else None)
-            pages = convert_from_path(readable_path, poppler_path=poppler_dir)
+            pages = self._rasterise_pages(readable_path)
             texts, confidences = [], []
             for page in pages:
                 data = pytesseract.image_to_data(page, output_type=pytesseract.Output.DICT)
@@ -75,6 +73,24 @@ class OCRService:
                     os.remove(readable_path)
                 except OSError:
                     pass
+
+    @staticmethod
+    def _rasterise_pages(pdf_path: str, dpi: int = 200):
+        """Render PDF pages to PIL images for OCR.
+
+        Poppler (pdf2image) is used when it is installed (as in the Docker image). Otherwise pages are
+        rendered with PyMuPDF, already a runtime dependency, so OCR no longer fails silently on hosts
+        without Poppler (the error used to be swallowed upstream and no OCR happened).
+        """
+        poppler_cmd = shutil.which("pdftoppm")
+        poppler_dir = os.getenv("POPPLER_PATH") or (os.path.dirname(poppler_cmd) if poppler_cmd else None)
+        if poppler_dir:
+            return convert_from_path(pdf_path, dpi=dpi, poppler_path=poppler_dir)
+        import fitz
+        from PIL import Image
+        with fitz.open(pdf_path) as document:
+            return [Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+                    for pix in (page.get_pixmap(dpi=dpi, alpha=False, colorspace=fitz.csRGB) for page in document)]
 
     def extract_text_from_pdf(self, pdf_path: str, password: str = None):
         """Compatibility interface used by the shared ingestion pipeline."""

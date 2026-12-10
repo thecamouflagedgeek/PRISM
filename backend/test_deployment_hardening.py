@@ -275,3 +275,15 @@ def test_backend_env_file_is_loaded_before_startup_validation(tmp_path):
     assert 'load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)' in source
     assert os.environ.get("PRISM_SKIP_DOTENV") == "1"  # tests are isolated from backend/.env
     assert source.index("load_dotenv(") < source.index("def load_settings")
+
+
+def test_ocr_rasterises_pdfs_without_poppler(monkeypatch):
+    """Regression (found when the skipped OCR tests were first run): without Poppler, pdf2image raised,
+    the error was swallowed upstream and scanned PDFs were never OCR'd. PyMuPDF now renders the pages."""
+    from services.ocr_service import OCRService
+    monkeypatch.delenv("POPPLER_PATH", raising=False)
+    monkeypatch.setattr("services.ocr_service.shutil.which", lambda name: None)
+    with patch("services.ocr_service.convert_from_path", side_effect=AssertionError("Poppler must not be called")):
+        pages = OCRService._rasterise_pages(str(FIXTURES / "Utility_Bill_2026-03.pdf"))
+    assert len(pages) == 1
+    assert pages[0].mode == "RGB" and pages[0].width > 1000  # 200 dpi render of an A4 page
