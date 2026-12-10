@@ -1,10 +1,12 @@
 # Testing and validation report
 
 * **Date:** 13 November 2026
-* **Code under test:** PRISM-Deployment `main@707c263` (later commits change documentation only).
+* **Code under test:** PRISM-Deployment `main@707c263` for the local-process path (§2–§4);
+  `main@537db3e` for native OCR; `main@5420067` for the Docker Compose path (§8).
 * **Verification host:** Windows 11, CPython 3.12.7 (venvs built from the repository's requirement
-  files), Node 22.12.0 / npm 11.0.0, embedded PostgreSQL 16.2 (`pgserver`). No Docker, Tesseract
-  or Poppler on this host.
+  files), Node 22.12.0 / npm 11.0.0, embedded PostgreSQL 16.2 (`pgserver`). Native OCR: Tesseract
+  (no Poppler; PyMuPDF rasterisation). Docker: Docker Desktop 4.99.0 (WSL 2), Engine 29.9.3,
+  Compose 5.7.0.
 * All documents used are labelled synthetic fixtures. No real personal or financial data was used.
 
 ## 1. Summary
@@ -17,6 +19,7 @@
 | Browser: login → OTP → consent → upload page (fresh clone) | **Pass** (after a fix found by this test); file upload through the browser **not done** (see §6) |
 | Backend test suite (default), clean venv | **422 passed, 0 failed, 6 skipped** (stated reasons), 89 research tests deselected |
 | Backend test suite inside the fresh clone (with its real `backend/.env`) | **422 passed, 0 failed, 6 skipped** |
+| Backend suite with native Tesseract (`537db3e`, OCR tests no longer skipped) | **425 passed, 0 failed, 4 skipped** (private samples) |
 | Root unit tests | **4 passed** |
 | Research test subset (`-m research`) | 32 passed, 54 failed, 3 errors: **expected**, needs undistributed datasets (§4) |
 | Migrations: upgrade, downgrade to base, re-upgrade on an empty DB | **Pass** |
@@ -24,8 +27,12 @@
 | `npm audit` | **0 vulnerabilities** (after `npm audit fix`) |
 | `pip-audit` (backend runtime) | only protobuf PYSEC-2026-1805/1806 remain: accepted, documented risk |
 | Secret scan of the new repository's full history | **No credentials** (5 pattern hits, all placeholders); no excluded documents |
-| Docker Compose build/run | **Not executed** (no Docker on the host) |
-| CI workflow | **Not executed** (repository not pushed) |
+| Docker Compose: fresh clone → `docker compose up --build -d --wait` | **Pass**: db, backend, web all healthy (§8) |
+| `/api/health`, `/api/ready` through the nginx proxy | **Pass** (migration 0002, artefacts verified) |
+| End-to-end workflow against the Compose stack | **30 / 30 steps passed** |
+| OCR tests inside the backend container (Tesseract 5.5.0, Poppler 25.03) | **12 passed, 0 failed** |
+| Full backend suite inside the backend container | **426 passed, 0 failed, 4 skipped** (private samples) |
+| CI workflow | See §8 (run after push) |
 
 ## 2. Fresh-machine procedure (as a new user would do it)
 
@@ -46,6 +53,8 @@
 | 3 | Bureau consent option claimed CIBIL data would be added; no integration exists | `f701a37` |
 | 4 | Hash-protected artefacts failed verification in any LF checkout (hashes recorded over CRLF bytes; also affects the original repository) | `707c263` |
 | 5 | Tests read the developer's `backend/.env` (an encryption key changed a storage test) | `707c263` |
+| 6 | F11: scanned PDFs silently not OCR'd when Poppler is absent (found by running OCR tests natively) | `537db3e` |
+| 7 | Storage test still failed when the key came from the process environment (Docker container); encrypted path now has its own test | `5420067` |
 
 ## 3. End-to-end workflow (`scripts/e2e_smoke.py`, fresh clone at `707c263`)
 
@@ -75,8 +84,9 @@ fixture regression value, **not** evidence of predictive validity.
 
 * Harness: every run creates a new PostgreSQL database and migrates it with Alembic. It never uses
   `PRISM_DATABASE_URL` or `backend/.env`.
-* **Skipped (6), each with its stated reason:** Tesseract/Poppler not installed (2); private
-  real-document compatibility samples not distributed (4).
+* **Skipped (6) at `707c263`, each with its stated reason:** Tesseract/Poppler not installed (2);
+  private real-document compatibility samples not distributed (4). From `537db3e` the two OCR
+  tests run (natively and in Docker); only the 4 private-sample skips remain.
 * **Not collected (1):** `phase2/tests/test_phase2c.py`. Its baseline
   `protected_hashes_before.json` was never committed in the original repository.
 * **Research subset** (`pytest -m research`, 89 tests): 32 passed, 54 failed, 3 errors. Failures
@@ -109,9 +119,8 @@ DB-backed `test_otp_security.py` (13 tests) and 2 lender-scoping tests.
 
 ## 6. Not verified (honest gaps)
 
-1. **Docker Compose** (`docker compose up --build --wait`) and the GitHub Actions workflow were
-   **not run**. First run required on a Docker host.
-2. **OCR** for scans and images (Tesseract/Poppler absent on the host; installed in the Docker image).
+1. Docker Compose and OCR are **now verified** (§8). The GitHub Actions result is recorded in §8.
+2. OCR accuracy on real-world scans: only synthetic fixtures were tested.
 3. **Browser file upload and results screens.** The browser automation could not upload files from
    the repository folder (permission boundary), so that part was verified at HTTP level only.
    The original Playwright specs (`prism-frontend/e2e/`) were not run.
@@ -134,3 +143,36 @@ pip install pip-audit && pip-audit -r backend/requirements.txt
 # end-to-end against a running stack
 python scripts/e2e_smoke.py --otp-log backend/backend.log
 ```
+
+Backend tests inside the Docker image (the image is built from `backend/` only, so the repo-root
+`tests/` fixtures and `data/` are mounted read-only; pytest comes from `requirements-dev.txt`):
+
+```sh
+docker compose run --rm --no-deps -T \
+  -v "$PWD/tests:/app/tests:ro" -v "$PWD/data:/app/data:ro" \
+  -e PRISM_TEST_DATABASE_URL="postgresql://prism:<POSTGRES_PASSWORD>@db:5432/prism" \
+  backend sh -c 'pip install -q --user -r requirements-dev.txt && ~/.local/bin/pytest -q -rs'
+```
+
+## 8. Docker Compose verification (13 November 2026)
+
+Fresh `git clone` of `main@5420067`; `.env` from `.env.example` with a generated Postgres password,
+Fernet key and salt. Logs: `PRISM-Deployment-logs/docker_compose_up_5420067.log`,
+`e2e_docker_5420067.txt`, `ocr_and_backend_in_docker_5420067.txt` (kept outside the repository).
+
+| Check | Result |
+|---|---|
+| `docker compose up --build -d --wait` | exit 0; `db`, `backend`, `web` **healthy** (Alembic ran `0001`, `0002` on start) |
+| `GET /api/health` | `{"status":"ok","service":"prism-backend"}` |
+| `GET /api/ready` | `ready`, database connected, migration `0002`, scorecard artefacts verified |
+| `scripts/e2e_smoke.py --otp-command "docker compose logs backend"` | **30 passed, 0 failed** (consent withdrawal deleted 24 encrypted documents) |
+| OCR tests in the backend image: `test_credit_card_document_assessment.py`, `test_document_upload_formats.py`, `test_ocr_rasterises_pdfs_without_poppler` | **12 passed** (Tesseract 5.5.0, Poppler `pdftoppm` 25.03.0) |
+| Full backend suite in the backend image against the Compose PostgreSQL | **426 passed, 0 failed, 4 skipped** (private samples), 89 research deselected, 1 research file not collected |
+
+The first in-container run (at `537db3e`) found one failure:
+`test_uploaded_document_is_copied_to_application_scoped_durable_storage` expected plaintext on disk,
+but the container sets `PRISM_DOCUMENT_ENCRYPTION_KEY`, so the file was correctly encrypted. This was
+a test-isolation defect, not a product defect. Fixed in `5420067`, which also adds an
+encrypted-at-rest test. The whole procedure was then repeated from a new clone (results above).
+
+**GitHub Actions:** recorded after the first push (see the handover note).

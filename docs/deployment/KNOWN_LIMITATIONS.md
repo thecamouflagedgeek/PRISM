@@ -48,18 +48,17 @@ These need commercial or regulatory access PRISM does not have. Each has an inte
 * The coordinate parser handles digitally generated statements with Date / Narration / Debit /
   Credit / Balance columns. Unsupported or reflowed layouts fail closed ("Review Required").
   Broad bank-format coverage is **not** claimed.
-* OCR (scans, images) depends on Tesseract and Poppler. They are installed in the Docker image
-  but were **not available on the machine used for this verification**, so OCR paths were not
-  exercised there (2 tests skipped with that reason).
+* OCR (scans, images) depends on Tesseract, with Poppler preferred for PDF rasterisation (PyMuPDF
+  is used when Poppler is absent). Both are in the Docker image; the OCR tests pass there and
+  natively. Only synthetic scans were tested: OCR accuracy on real-world scans is not measured.
 * Salary and utility documents are supporting evidence only. The legacy `/assess` salary parser
   can call a local Ollama LLM (`qwen2.5:7b`) when present. That path is not part of the main
   workflow and is not deployed by Compose.
 
 ## 5. Verification gaps in this handover
 
-* **Docker Compose was not executed** on the verification machine (Docker is not installed
-  there). The Dockerfiles and `docker-compose.yml` are written and reviewed, and CI runs them, but
-  their first successful run must be confirmed on a Docker host (see the deployment manual).
+* Docker Compose **has been executed** (fresh clone, all services healthy, E2E 30/30; testing
+  report §8). It was verified on Docker Desktop for Windows (WSL 2) only, not on a Linux server.
 * The CI workflow (`.github/workflows/ci.yml`) has not run: the repository has not been pushed to
   a remote.
 * Browser-level end-to-end testing (Playwright specs under `prism-frontend/e2e/`) was not run. The
@@ -94,7 +93,7 @@ re-validating that the frozen binning artefact loads and transforms identically.
 
 ## 8. Future work (priority order)
 
-1. Run `docker compose up` and the CI workflow on a Docker host; publish the repository privately.
+1. Deploy the verified Compose stack to a Linux host with TLS termination and backups.
 2. Obtain a licensed Indian lending dataset; validate and recalibrate the index, or replace it
    with a trained model.
 3. Integrate an RBI Account Aggregator feed to replace PDF parsing where possible.

@@ -17,7 +17,10 @@ Each entry is one commit on `main`; full messages: `git log`. File-level analysi
 * `f701a37` Fix consent page: required consents could not be ticked; bureau option made honest
 * `bd8bee2` Security: upgrade pillow 13.0.0, cryptography 50.0.0, python-dotenv 1.2.2; npm audit fix
 * `707c263` Fix platform-dependent artefact hashes and test isolation (found by fresh-clone run)
-* (next commit) Documentation: changelog, testing report, comparison report, deployment manual, IIT Bombay TIH handover documents
+* `92ecf73` Documentation: changelog, testing report, comparison report, deployment manual, IIT Bombay TIH handover documents
+* `537db3e` Fix OCR silently failing without Poppler (F11); run previously skipped OCR tests
+* `5420067` Fix document-storage test isolation; cover encrypted-at-rest path (found inside Docker)
+* (next commit) Record Docker Compose verification
 
 ### Highlights
 * **Added:** Alembic migrations; DB-backed hashed OTP and sessions with lockout, cooldown, logout;

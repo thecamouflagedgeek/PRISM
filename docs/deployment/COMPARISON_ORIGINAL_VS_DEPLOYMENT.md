@@ -2,7 +2,7 @@
 
 | | Original PRISM | PRISM-Deployment |
 |---|---|---|
-| Repository | `github.com/thecamouflagedgeek/PRISM` | Local repository `PRISM-Deployment` (single branch `main`; not yet pushed) |
+| Repository | `github.com/thecamouflagedgeek/PRISM` | `github.com/feeqee66/PRISM-Deployment` (private; single branch `main`) |
 | Baseline | `main@4369405` | Import commit `aa1486d` = original tree minus 28 unverified PDFs + 4 bytecode files |
 | Branches | `main` + 5 local + 4 unmerged remote | `main` only |
 | Scale of change | — | 102 files changed (+3,519 / −543 lines, excluding the npm lockfile): 46 added, 36 modified, 20 moved (legacy/dependency files), 1 deleted (`auth/store.py`) |
@@ -17,7 +17,7 @@ archive`, `ls-remote`, `log`, `diff`). Evidence for every claim below is in
 
 | Capability | Original status (audited) | Deployment status | What changed |
 |---|---|---|---|
-| Fresh-machine setup | Not possible: README two lines; no `.env.example`; dependency list incomplete (`python-dotenv` missing) and UTF-16 root file | **Verified (local path)**; Docker path written, not yet executed | Setup scripts, env templates, Compose, README, manual |
+| Fresh-machine setup | Not possible: README two lines; no `.env.example`; dependency list incomplete (`python-dotenv` missing) and UTF-16 root file | **Verified** (local path and Docker Compose) | Setup scripts, env templates, Compose, README, manual |
 | Database schema | SQL files 000–005 conflict on a fresh DB; no version tracking; drift in live DB | **Alembic 0001–0002, upgrade/downgrade tested** | `database/alembic/*` |
 | OTP authentication | In-memory; no attempt limit; console only; lost on restart | **DB-backed, hashed, lockout, cooldown, hourly cap; survives restart** | `auth/*`, `core/session_store.py` |
 | SMS delivery | None (twilio listed in a dependency file only) | **Twilio adapter + interface** (mock-transport tested; live API untested) | `integrations/sms.py` |
@@ -41,7 +41,7 @@ archive`, `ls-remote`, `log`, `diff`). Evidence for every claim below is in
 | Configuration | Scattered `os.getenv`, no validation | Central validated config; production refuses unsafe settings | `core/config.py` |
 | Tests | 1 collection error; 412 pass / 57 fail / 20 error (DB isolated); several DB tests depended on the developer's shell salt | **422 pass / 0 fail / 6 skip (stated reasons)**; research tests separated and reported | `conftest.py`, `pytest.ini`, tests |
 | Dependencies | Suspicious `joLib==0.0.1`; vulnerable pillow/cryptography/dotenv; npm 5 advisories | Removed / upgraded; npm 0; protobuf accepted risk documented | `requirements*.txt`, `package*.json` |
-| Containers / CI | None | Dockerfiles, Compose, GitHub Actions (not yet run) | new files |
+| Containers / CI | None | Dockerfiles, Compose (verified), GitHub Actions | new files |
 
 ## 2. Change log by area (exact files)
 
@@ -147,9 +147,8 @@ and 429 responses. The bundled frontend is updated accordingly.
 ## 4. Still incomplete (unchanged from the original or only interfaced)
 
 Outcome-validated credit model · EPFO, KYC/AML, bureau and Account Aggregator integrations (interfaces
-only) · live SMS verification · pixel-level document forensics · sentiment model · Docker Compose and
-CI not yet executed · browser end-to-end tests not run · OCR paths not exercised on the verification
-machine · 89 research tests need undistributed data. Details: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+only) · live SMS verification · pixel-level document forensics · sentiment model · browser end-to-end tests not run · OCR accuracy on real scans
+not measured · 89 research tests need undistributed data. Details: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
 ## 5. Evidence per change
 

@@ -46,9 +46,10 @@ End-to-end check with synthetic documents:
 `python scripts/e2e_smoke.py --base-url http://localhost:8080/api --otp-command "docker compose logs backend"`
 (needs `pip install httpx`). Expect `"failed": 0`.
 
-> **Verification status:** the Compose path has **not yet been executed** (no Docker host was
-> available during the 13 Nov 2026 verification). The CI workflow runs it on GitHub Actions once
-> the repository is pushed. Record the first successful run in the testing report.
+> **Verification status:** verified on 13 Nov 2026 from a fresh clone (`main@5420067`, Docker
+> Desktop 4.99 / Engine 29.9.3 / Compose 5.7.0): all services healthy, `/api/ready` ready, E2E
+> 30/30, OCR and full backend tests inside the backend image passing. See
+> TESTING_AND_VALIDATION_REPORT.md §8.
 
 ## Path B — local processes (verified)
 
