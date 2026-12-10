@@ -2,11 +2,14 @@
 import { useState } from "react";
 import { Nav } from "../components/Nav";
 import { api } from "../services/api";
-  
+import { useSignInMethod, signInHint } from "../hooks/useSignInMethod";
+
 
 export default function LoginPage({ go, setSession,setError}){
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
+  const method = useSignInMethod();
   const handleContinue = async () => {
   const phoneNumber = phone.trim();
 
@@ -15,12 +18,13 @@ export default function LoginPage({ go, setSession,setError}){
   setLoading(true);
 
   try {
-    const delivery = await api.signup(phoneNumber);
+    const delivery = await api.signup(phoneNumber, "borrower", email.trim() || null);
 
-    // Store phone number temporarily
+    // Kept in memory only until the code is verified (never written to browser storage).
     setSession({
       phone_number: phoneNumber,
       otp_delivery_message: delivery.message,
+      enrollment: delivery.enrollment || null,
     });
 
     go("otp");
@@ -73,14 +77,24 @@ export default function LoginPage({ go, setSession,setError}){
                 style={{ fontFamily: "'Syne', sans-serif", letterSpacing: "0.02em" }}
               />
               <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
-                In local development, the backend console displays a development-only OTP. No SMS is sent.
+                {signInHint(method, "borrower")}
               </div>
             </div>
+            {method?.requires_email && (
+              <div>
+                <label htmlFor="signin-email" style={{ fontSize: 13, fontWeight: 500, color: "var(--ink2)",
+                  display: "block", marginBottom: 8 }}>E-mail address (first sign-in only)</label>
+                <input id="signin-email" className="input-field" type="email" value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && handleContinue()}
+                  placeholder="name@example.org" autoComplete="email" />
+              </div>
+            )}
 
             <button className="btn-primary btn-orange"
               onClick={handleContinue} disabled={!phone.trim()}
               style={{ padding: "14px 28px", fontSize: 15, alignSelf: "flex-start" }}>
-                {loading ? "Preparing OTP..." : "Continue →"}
+                {loading ? "Please wait..." : "Continue →"}
             </button>
           </div>
 
@@ -88,9 +102,9 @@ export default function LoginPage({ go, setSession,setError}){
           <div className="fade-up-4" style={{ display: "flex", gap: 20, marginTop: 40,
             paddingTop: 28, borderTop: "1px solid var(--border)" }}>
             {[
-              {label: "AES-256 encrypted" },
-              {label: "DPDPA 2023 aligned" },
-              {label: "60-min session" },
+              {label: "Explicit consent" },
+              {label: "One-time sign-in codes" },
+              {label: "Session expires automatically" },
             ].map(({ icon, label }) => (
               <div key={label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 14 }}>{icon}</span>

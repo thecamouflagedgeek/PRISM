@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { Nav } from "../components/Nav";
 import { api } from "../services/api";
-
+import { useSignInMethod, signInHint } from "../hooks/useSignInMethod";
 
 export default function LenderLogin({ go, setLenderSession, setError }) {
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
+  const method = useSignInMethod();
 
   const handleContinue = async () => {
     const phoneNumber = phone.trim();
@@ -23,6 +24,7 @@ export default function LenderLogin({ go, setLenderSession, setError }) {
         phone_number: phoneNumber,
         role: "lender",
         otp_delivery_message: delivery.message,
+        enrollment: null,
       });
 
       // Reuse existing OTP page
@@ -150,7 +152,7 @@ export default function LenderLogin({ go, setLenderSession, setError }) {
                   marginTop: 6,
                 }}
               >
-                In local development, the backend console displays a development-only OTP. No SMS is sent.
+                {signInHint(method, "lender")}
               </div>
             </div>
 
@@ -165,7 +167,7 @@ export default function LenderLogin({ go, setLenderSession, setError }) {
                 alignSelf: "flex-start",
               }}
             >
-              {loading ? "Preparing OTP..." : "Continue →"}
+              {loading ? "Please wait..." : "Continue →"}
             </button>
           </div>
 

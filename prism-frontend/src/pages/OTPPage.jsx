@@ -37,8 +37,9 @@ export default function OTPPage({
       // LENDER FLOW
       // ---------------------------------
       if (lenderSession?.role === "lender") {
+        const { enrollment: _lenderEnrollment, ...lenderRest } = lenderSession;
         setLenderSession({
-          ...lenderSession,
+          ...lenderRest,
           session_id: data.session_id,
         });
 
@@ -49,8 +50,10 @@ export default function OTPPage({
       // ---------------------------------
       // BORROWER FLOW
       // ---------------------------------
+      // Drop the enrolment secret before the session is kept in browser storage.
+      const { enrollment: _enrollment, ...rest } = session;
       setSession({
-        ...session,
+        ...rest,
         session_id: data.session_id,
         application_id: data.application_id,
       });
@@ -64,7 +67,7 @@ export default function OTPPage({
         setError(err.message);
       }
 
-      alert(err.message || "OTP verification failed.");
+      alert(err.message || "Code verification failed.");
     } finally {
       setLoading(false);
     }
@@ -105,7 +108,7 @@ export default function OTPPage({
             marginBottom: 14,
           }}
         >
-          Verify OTP
+          Enter your code
         </h1>
 
         <p
@@ -115,8 +118,27 @@ export default function OTPPage({
             lineHeight: 1.6,
           }}
         >
-          {session?.otp_delivery_message || lenderSession?.otp_delivery_message || "Enter the OTP generated for local development."}
+          {session?.otp_delivery_message || lenderSession?.otp_delivery_message || "Enter the 6-digit sign-in code."}
         </p>
+
+        {session?.enrollment && lenderSession?.role !== "lender" && (
+          <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: 20, marginBottom: 28,
+            display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
+            <img src={session.enrollment.qr_svg_data_uri} alt="QR code to add PRISM to an authenticator app"
+              width={180} height={180} style={{ background: "#fff", borderRadius: 8 }} />
+            <div style={{ fontSize: 13, color: "var(--ink2)", lineHeight: 1.6, maxWidth: 300 }}>
+              <strong>Set up your authenticator app (one time)</strong>
+              <ol style={{ paddingLeft: 18, margin: "8px 0" }}>
+                <li>Open an authenticator app (Aegis, FreeOTP, Google or Microsoft Authenticator).</li>
+                <li>Scan this QR code, or type the key below.</li>
+                <li>Enter the 6-digit code the app shows.</li>
+              </ol>
+              <div style={{ fontFamily: "monospace", wordBreak: "break-all", fontSize: 12 }}>
+                Key: {session.enrollment.secret}
+              </div>
+            </div>
+          </div>
+        )}
 
         <label
           style={{
@@ -126,7 +148,7 @@ export default function OTPPage({
             display: "block",
           }}
         >
-          OTP
+          6-digit code
         </label>
 
         <input
@@ -136,7 +158,10 @@ export default function OTPPage({
           onKeyDown={(e) =>
             e.key === "Enter" && verifyOTP()
           }
-          placeholder="Enter 6-digit OTP"
+          placeholder="123456"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
         />
 
         <button
@@ -148,7 +173,7 @@ export default function OTPPage({
           disabled={!otp.trim() || loading}
           onClick={verifyOTP}
         >
-          {loading ? "Verifying..." : "Verify OTP →"}
+          {loading ? "Verifying..." : "Verify →"}
         </button>
       </div>
     </div>

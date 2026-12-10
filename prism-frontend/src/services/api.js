@@ -36,7 +36,8 @@ export const api = {
     loaded.forEach(({ category, file }) => selected[category].push(file));
     return { files: selected, cutoffMonth: manifest.cutoff_month };
   },
-  signup: (phone_number, role = "borrower") => request("/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone_number, role }) }),
+  signInMethod: () => request("/auth/method"),
+  signup: (phone_number, role = "borrower", email = null) => request("/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(email ? { phone_number, role, email } : { phone_number, role }) }),
   verifyOtp: (phone_number, otp, role = "borrower") => request("/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone_number, otp, role }) }),
   recordConsent: (payload) => request("/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
   borrowerConsent: (sessionId) => request('/consent', { headers: { 'session-id': sessionId } }),
