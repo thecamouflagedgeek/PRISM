@@ -25,19 +25,34 @@ services:
         condition: service_healthy
     environment:
       PRISM_DATABASE_URL: postgresql://${POSTGRES_USER:-prism}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-prism}
-      PRISM_ENV: ${PRISM_ENV:-development}
-      PRISM_OTP_PROVIDER: ${PRISM_OTP_PROVIDER:-console}
-      PRISM_OTP_LOGGING: ${PRISM_OTP_LOGGING:-true}
-      PRISM_TWILIO_ACCOUNT_SID: ${PRISM_TWILIO_ACCOUNT_SID:-}
-      PRISM_TWILIO_AUTH_TOKEN: ${PRISM_TWILIO_AUTH_TOKEN:-}
-      PRISM_TWILIO_FROM_NUMBER: ${PRISM_TWILIO_FROM_NUMBER:-}
+      PRISM_ENV: ${PRISM_ENV:-production}
+      PRISM_SECRET_KEY: ${PRISM_SECRET_KEY:?set PRISM_SECRET_KEY in .env (at least 32 random characters)}
+      PRISM_OTP_PROVIDER: ${PRISM_OTP_PROVIDER:-totp}
+      PRISM_TOTP_ISSUER: ${PRISM_TOTP_ISSUER:-PRISM}
+      PRISM_SMTP_HOST: ${PRISM_SMTP_HOST:-}
+      PRISM_SMTP_PORT: ${PRISM_SMTP_PORT:-587}
+      PRISM_SMTP_SECURITY: ${PRISM_SMTP_SECURITY:-starttls}
+      PRISM_SMTP_USERNAME: ${PRISM_SMTP_USERNAME:-}
+      PRISM_SMTP_PASSWORD: ${PRISM_SMTP_PASSWORD:-}
+      PRISM_SMTP_FROM: ${PRISM_SMTP_FROM:-}
+      PRISM_SMS_GATEWAY_URL: ${PRISM_SMS_GATEWAY_URL:-}
+      PRISM_SMS_GATEWAY_USERNAME: ${PRISM_SMS_GATEWAY_USERNAME:-}
+      PRISM_SMS_GATEWAY_PASSWORD: ${PRISM_SMS_GATEWAY_PASSWORD:-}
+      PRISM_KANNEL_URL: ${PRISM_KANNEL_URL:-}
+      PRISM_KANNEL_USERNAME: ${PRISM_KANNEL_USERNAME:-}
+      PRISM_KANNEL_PASSWORD: ${PRISM_KANNEL_PASSWORD:-}
+      PRISM_KANNEL_FROM: ${PRISM_KANNEL_FROM:-}
+      PRISM_ADMIN_PHONE: ${PRISM_ADMIN_PHONE:-}
+      PRISM_ADMIN_EMAIL: ${PRISM_ADMIN_EMAIL:-}
+      PRISM_ADMIN_NAME: ${PRISM_ADMIN_NAME:-PRISM administrator}
       PRISM_LENDER_PHONES: ${PRISM_LENDER_PHONES:-}
       PRISM_DOCUMENT_ENCRYPTION_KEY: ${PRISM_DOCUMENT_ENCRYPTION_KEY:-}
       # Required: without it multi-statement bank statements cannot be linked and every bank
       # assessment fails closed with "Review Required".
       PRISM_ACCOUNT_REFERENCE_SALT: ${PRISM_ACCOUNT_REFERENCE_SALT:?set PRISM_ACCOUNT_REFERENCE_SALT in .env (any long random string)}
-      ENABLE_EXPERIMENTAL_SHADOW_SCORING: ${ENABLE_EXPERIMENTAL_SHADOW_SCORING:-false}
-      PRISM_CORS_ORIGINS: http://localhost:${PRISM_WEB_PORT:-8080}
+      PRISM_CORS_ORIGINS: ${PRISM_PUBLIC_URL:-http://localhost:8080}
+      # nginx in the web container sets X-Real-IP; the backend port is not published.
+      PRISM_TRUST_PROXY_HEADERS: "true"
     volumes:
       - documents:/data/documents
     restart: unless-stopped
