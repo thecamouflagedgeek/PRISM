@@ -49,3 +49,15 @@ def test_image_upload_uses_ocr_and_records_extraction_method(tmp_path, monkeypat
     assert extractor.last_metadata["method"] == "ocr_image"
     assert extractor.last_metadata["ocr_used"] is True
     assert extractor.last_metadata["ocr_confidence"] == pytest.approx(0.91)
+
+
+def test_llm_extraction_fails_cleanly_when_ollama_is_missing(monkeypatch):
+    import subprocess
+    from llm import extractor
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("ollama")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(extractor.LlmUnavailable):
+        extractor.call_llm("system", "user")

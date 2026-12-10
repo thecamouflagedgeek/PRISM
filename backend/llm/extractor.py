@@ -1,10 +1,23 @@
-import subprocess
+"""Optional salary-slip field extraction with a locally run LLM (Ollama).
+
+Used only by the legacy POST /assess route; the web UI's workflow uses rule-based
+label extraction instead. Ollama and the model are NOT installed by PRISM's setup or
+Docker image. When Ollama is missing or slow, extraction fails and the route reports
+the salary slip as not extracted (it never invents values).
+"""
 import json
+import os
 import re
+import subprocess
 
 from llm.prompts import build_extraction_prompt, build_repair_prompt
 
-MODEL_NAME = "qwen2.5:7b"
+MODEL_NAME = os.getenv("PRISM_OLLAMA_MODEL", "qwen2.5:7b")
+TIMEOUT_SECONDS = int(os.getenv("PRISM_OLLAMA_TIMEOUT_SECONDS", "120"))
+
+
+class LlmUnavailable(RuntimeError):
+    pass
 
 
 # ---------------------------------------------------------------------------
@@ -13,19 +26,15 @@ MODEL_NAME = "qwen2.5:7b"
 
 def call_llm(system_prompt: str, user_prompt: str) -> str:
     full_prompt = f"SYSTEM:\n{system_prompt}\n\nUSER:\n{user_prompt}"
-
-    result = subprocess.run(
-
-        ["ollama", "run", MODEL_NAME],
-        input=full_prompt,
-        capture_output=True,
-        text=True,
-        encoding="utf-8"
-    )
-
+    try:
+        result = subprocess.run(["ollama", "run", MODEL_NAME], input=full_prompt, capture_output=True,
+                                text=True, encoding="utf-8", timeout=TIMEOUT_SECONDS)
+    except FileNotFoundError as exc:
+        raise LlmUnavailable("Ollama is not installed on this machine") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise LlmUnavailable(f"Ollama did not answer within {TIMEOUT_SECONDS} seconds") from exc
     if result.returncode != 0:
-        raise Exception(f"Ollama error: {result.stderr}")
-
+        raise LlmUnavailable("Ollama returned an error")
     return result.stdout.strip()
 
 
