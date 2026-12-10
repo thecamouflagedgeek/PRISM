@@ -59,8 +59,8 @@ These need commercial or regulatory access PRISM does not have. Each has an inte
 
 * Docker Compose **has been executed** (fresh clone, all services healthy, E2E 30/30; testing
   report §8). It was verified on Docker Desktop for Windows (WSL 2) only, not on a Linux server.
-* The CI workflow (`.github/workflows/ci.yml`) has not run: the repository has not been pushed to
-  a remote.
+* The CI workflow (`.github/workflows/ci.yml`) passes on GitHub Actions (backend, frontend and
+  Compose jobs; testing report §8). CI runs on Ubuntu runners, not on a production host.
 * Browser-level end-to-end testing (Playwright specs under `prism-frontend/e2e/`) was not run. The
   end-to-end verification was done at HTTP level against real running processes (see the testing
   report).

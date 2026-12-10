@@ -20,7 +20,10 @@ Each entry is one commit on `main`; full messages: `git log`. File-level analysi
 * `92ecf73` Documentation: changelog, testing report, comparison report, deployment manual, IIT Bombay TIH handover documents
 * `537db3e` Fix OCR silently failing without Poppler (F11); run previously skipped OCR tests
 * `5420067` Fix document-storage test isolation; cover encrypted-at-rest path (found inside Docker)
-* (next commit) Record Docker Compose verification
+* `7d4b829` Record Docker Compose verification
+* `0a6d67c` Require PRISM_ACCOUNT_REFERENCE_SALT in Compose; CI creates .env with generated secrets (found by first CI run)
+* `decbb2e` CI: fix .env generation step
+* (next commit) Record GitHub Actions results
 
 ### Highlights
 * **Added:** Alembic migrations; DB-backed hashed OTP and sessions with lockout, cooldown, logout;

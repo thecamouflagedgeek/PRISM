@@ -32,7 +32,7 @@
 | End-to-end workflow against the Compose stack | **30 / 30 steps passed** |
 | OCR tests inside the backend container (Tesseract 5.5.0, Poppler 25.03) | **12 passed, 0 failed** |
 | Full backend suite inside the backend container | **426 passed, 0 failed, 4 skipped** (private samples) |
-| CI workflow | See §8 (run after push) |
+| GitHub Actions CI (backend, frontend, Compose + E2E jobs) | **Pass** at `decbb2e` (§8); first run found defect 8 |
 
 ## 2. Fresh-machine procedure (as a new user would do it)
 
@@ -55,6 +55,7 @@
 | 5 | Tests read the developer's `backend/.env` (an encryption key changed a storage test) | `707c263` |
 | 6 | F11: scanned PDFs silently not OCR'd when Poppler is absent (found by running OCR tests natively) | `537db3e` |
 | 7 | Storage test still failed when the key came from the process environment (Docker container); encrypted path now has its own test | `5420067` |
+| 8 | `.env.example` shipped `PRISM_ACCOUNT_REFERENCE_SALT` blank and Compose started anyway; every bank assessment then failed closed ("Account reference not verified"). Found by the first CI run (E2E 17 passed, 2 failed). Compose now requires the salt; CI generates secrets as the manual instructs | `0a6d67c`, `decbb2e` |
 
 ## 3. End-to-end workflow (`scripts/e2e_smoke.py`, fresh clone at `707c263`)
 
@@ -175,4 +176,15 @@ but the container sets `PRISM_DOCUMENT_ENCRYPTION_KEY`, so the file was correctl
 a test-isolation defect, not a product defect. Fixed in `5420067`, which also adds an
 encrypted-at-rest test. The whole procedure was then repeated from a new clone (results above).
 
-**GitHub Actions:** recorded after the first push (see the handover note).
+**GitHub Actions** (`github.com/feeqee66/PRISM-Deployment`, private, branch `main`):
+
+| Commit | backend | frontend | compose | Note |
+|---|---|---|---|---|
+| `7d4b829` (first push) | pass | pass | **fail** | E2E 17/19: blank account-reference salt in `.env.example` (defect 8) |
+| `0a6d67c` | pass | pass | **fail** | CI `.env` step: stray literal `
+` in the new `sed` line (workflow typo) |
+| `decbb2e` | **pass** | **pass** | **pass** | Compose up, `/api/ready`, E2E against the stack |
+
+After the fix, the shipped `.env.example` used unchanged is refused by Compose with
+`required variable PRISM_ACCOUNT_REFERENCE_SALT is missing a value`. The CI-style `.env` (generated
+key and salt) gives E2E 30/30 locally on a fresh clone of `0a6d67c`.
