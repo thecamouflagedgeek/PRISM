@@ -944,6 +944,8 @@
     "Fraud score is independent of credit risk.": "Fraud score is independent of credit risk.",
     "The experimental service could not be reached.": "The experimental service could not be reached.",
     "Run Verified Example": "Run Verified Example",
-    "The experimental API is disabled. Enable it explicitly on the backend to run this demo.": "The experimental API is disabled. Enable it explicitly on the backend to run this demo."
+    "The experimental API is disabled. Enable it explicitly on the backend to run this demo.": "The experimental API is disabled. Enable it explicitly on the backend to run this demo.",
+    "Credit Bureau Pull (not available)": "Credit Bureau Pull (not available)",
+    "Not available: PRISM has no credit-bureau integration, so no bureau data is requested or used.": "Not available: PRISM has no credit-bureau integration, so no bureau data is requested or used."
   }
 }

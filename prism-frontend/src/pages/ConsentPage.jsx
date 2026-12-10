@@ -9,8 +9,8 @@ const CONSENT_ITEMS = [
     desc: "Optional. Improves scoring accuracy by adding employment income verification."},
   { key: "utility", label: "Utility Bill Access",         required: false,
     desc: "Optional. Payment discipline score from electricity, water, and telecom bills."},
-  { key: "bureau",  label: "Credit Bureau Pull",          required: false,
-    desc: "Optional. Adds CIBIL/bureau data to your assessment if available."},
+  { key: "bureau",  label: "Credit Bureau Pull (not available)", required: false, unavailable: true,
+    desc: "Not available: PRISM has no credit-bureau integration, so no bureau data is requested or used."},
   { key: "dpdpa",   label: "DPDPA 2023 Acknowledgement",  required: true,
     desc: "You acknowledge that your data will be processed under India's Digital Personal Data Protection Act, 2023."},
 ];
@@ -41,9 +41,12 @@ const handleConsent = async () => {
   }
 };
 
+  // PRISM-Deployment: nothing is pre-ticked, so required items must be tickable too
+  // (submission stays disabled until both required consents are given).
+  // Items marked unavailable (no integration exists) cannot be selected.
   const toggle = (key) => {
     const item = CONSENT_ITEMS.find(c => c.key === key);
-    if (item?.required) return;
+    if (item?.unavailable) return;
     setConsents(c => ({ ...c, [key]: !c[key] }));
   };
 
@@ -102,7 +105,8 @@ const handleConsent = async () => {
             return (
               <div key={key}
                 className={`consent-row ${active ? "active" : ""} ${required ? "required-row" : ""}`}
-                onClick={() => toggle(key)}>
+                onClick={() => toggle(key)} role="checkbox" aria-checked={Boolean(active)}
+                tabIndex={0} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(key); } }}>
                 <div style={{ fontSize: 22, marginTop: 2 }}>{icon}</div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>

@@ -944,6 +944,8 @@
     "Fraud score is independent of credit risk.": "धोखाधड़ी स्कोर क्रेडिट जोखिम से स्वतंत्र है।",
     "The experimental service could not be reached.": "प्रायोगिक सेवा तक पहुँचा नहीं जा सका।",
     "Run Verified Example": "सत्यापित उदाहरण चलाएँ",
-    "The experimental API is disabled. Enable it explicitly on the backend to run this demo.": "प्रायोगिक API बंद है। यह डेमो चलाने के लिए इसे बैकएंड पर स्पष्ट रूप से सक्षम करें।"
+    "The experimental API is disabled. Enable it explicitly on the backend to run this demo.": "प्रायोगिक API बंद है। यह डेमो चलाने के लिए इसे बैकएंड पर स्पष्ट रूप से सक्षम करें।",
+    "Credit Bureau Pull (not available)": "क्रेडिट ब्यूरो जानकारी (उपलब्ध नहीं)",
+    "Not available: PRISM has no credit-bureau integration, so no bureau data is requested or used.": "उपलब्ध नहीं: PRISM का किसी क्रेडिट ब्यूरो से कोई जुड़ाव नहीं है, इसलिए ब्यूरो जानकारी न माँगी जाती है न उपयोग की जाती है।"
   }
 }
