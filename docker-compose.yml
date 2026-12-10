@@ -1,6 +1,7 @@
 # PRISM full stack: PostgreSQL + backend (runs migrations on start) + web UI.
-#   cp .env.example .env   # then edit secrets
-#   docker compose up --build
+#   scripts/setup_docker.ps1 (Windows) or sh scripts/setup_docker.sh (Linux) creates .env
+#   with generated secrets and starts everything; by hand: cp .env.example .env, fill it in,
+#   docker compose up -d --build
 # Web UI: http://localhost:${PRISM_WEB_PORT:-8080}   API (via proxy): /api
 services:
   db:
@@ -19,6 +20,7 @@ services:
     restart: unless-stopped
 
   backend:
+    image: prism-backend:${PRISM_VERSION:-1.0.0}
     build: ./backend
     depends_on:
       db:
@@ -58,6 +60,7 @@ services:
     restart: unless-stopped
 
   web:
+    image: prism-web:${PRISM_VERSION:-1.0.0}
     build:
       context: ./prism-frontend
       args:

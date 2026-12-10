@@ -13,6 +13,7 @@ virtual-environment Python from the repository root.
     python scripts/run_native.py --migrate-only  # create/upgrade the database and exit
     python scripts/run_native.py --migrate-only --seed-admin
     python scripts/run_native.py --print-database-url
+    python scripts/run_native.py manage list       # user administration (scripts/manage_users.py)
 """
 from __future__ import annotations
 
@@ -47,13 +48,33 @@ def start_embedded_postgres():
     from sqlalchemy import create_engine, text
     from sqlalchemy.engine import make_url
     EMBEDDED_DATA.mkdir(exist_ok=True)
-    server = pgserver.get_server(str(EMBEDDED_DATA), cleanup_mode="stop")
+    try:
+        server = pgserver.get_server(str(EMBEDDED_DATA), cleanup_mode="stop")
+    except subprocess.TimeoutExpired:
+        # After an unclean stop PostgreSQL first replays its log, which can take longer than
+        # pgserver's fixed 10-second start timeout. The server keeps starting; try again.
+        print("PostgreSQL is recovering from an unclean stop; waiting...", flush=True)
+        time.sleep(20)
+        server = pgserver.get_server(str(EMBEDDED_DATA), cleanup_mode="stop")
     admin = create_engine(server.get_uri(), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         if not connection.execute(text("SELECT 1 FROM pg_database WHERE datname='prism'")).scalar():
             connection.execute(text("CREATE DATABASE prism"))
     admin.dispose()
     return server, make_url(server.get_uri()).set(database="prism").render_as_string(hide_password=False)
+
+
+def port_in_use(port: int) -> bool:
+    import socket
+    for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.settimeout(1)
+            try:
+                if probe.connect_ex((address, port)) == 0:
+                    return True
+            except OSError:
+                pass
+    return False
 
 
 def wait_for(url: str, seconds: int) -> bool:
@@ -68,7 +89,29 @@ def wait_for(url: str, seconds: int) -> bool:
     return False
 
 
+def resolve_database():
+    """(embedded server or None, database URL) from the environment or backend/.env."""
+    url = os.getenv("PRISM_DATABASE_URL") or read_env_file().get("PRISM_DATABASE_URL", "")
+    if url in ("", "embedded"):
+        return start_embedded_postgres()
+    return None, url
+
+
+def manage(arguments: list[str]) -> int:
+    """Run scripts/manage_users.py against this installation's database."""
+    server, url = resolve_database()
+    try:
+        return subprocess.run([sys.executable, "-m", "scripts.manage_users", *arguments], cwd=BACKEND,
+                              env={**os.environ, "PRISM_DATABASE_URL": url}).returncode
+    finally:
+        if server:
+            server.cleanup()
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["manage"]:
+        return manage(argv[1:])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--migrate-only", action="store_true")
     p.add_argument("--print-database-url", action="store_true")
@@ -80,12 +123,15 @@ def main(argv=None) -> int:
                    help="0.0.0.0 = reachable from other computers; 127.0.0.1 = this computer only")
     args = p.parse_args(argv)
 
+    if not (args.migrate_only or args.print_database_url):
+        busy = [port for port in (args.api_port, args.web_port) if port_in_use(port)]
+        if busy:
+            print(f"Port(s) {', '.join(map(str, busy))} already in use (another PRISM, or Docker?). "
+                  "Stop it, or choose other ports: --api-port / --web-port.", file=sys.stderr)
+            return 1
     env = dict(os.environ)
-    file_values = read_env_file()
-    database_url = env.get("PRISM_DATABASE_URL") or file_values.get("PRISM_DATABASE_URL", "")
-    server = None
-    if database_url in ("", "embedded"):
-        server, database_url = start_embedded_postgres()
+    server, database_url = resolve_database()
+    if server:
         print("Embedded PostgreSQL started (data in .local-postgres)", flush=True)
     env["PRISM_DATABASE_URL"] = database_url
     if args.print_database_url:

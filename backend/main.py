@@ -80,6 +80,15 @@ def _database_check() -> dict:
     return {"database": "connected", "migration": current}
 
 
+def _ocr_status() -> dict:
+    """Informational only: digital PDFs work without OCR, scans and photos need Tesseract."""
+    import os
+    import shutil
+    path = next((p for p in (os.getenv("TESSERACT_CMD"), shutil.which("tesseract"),
+                             r"C:\Program Files\Tesseract-OCR\tesseract.exe") if p and os.path.isfile(p)), None)
+    return {"ocr": "available" if path else "missing (scanned documents and photos cannot be read)"}
+
+
 @app.get("/health", tags=["Operations"])
 def health():
     """Liveness: the process is up. Does not touch dependencies."""
@@ -97,7 +106,7 @@ def ready():
             problems.append(f"{check.__name__.strip('_')}: {type(exc).__name__}: {str(exc)[:160]}")
     if problems:
         raise HTTPException(status_code=503, detail={"status": "not_ready", "problems": problems})
-    return {"status": "ready", **detail}
+    return {"status": "ready", **detail, **_ocr_status()}
 
 
 @app.get("/")
