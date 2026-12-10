@@ -27,7 +27,6 @@ from features.bank_health_index import (ASSESSMENT_TYPE, INDEX_VERSION,
     calculate_bank_health_index, simulate_bank_health, score_observed_month)
 from route.experimental_assessment_routes import _session_owner
 from services.ocr_service import get_ocr_engine
-from core.demo_receipt import record_demo_receipt
 from fraud.integration import assess_fraud
 from features.thin_file_score import calculate_cashflow_snapshot, simulate_cashflow_snapshot, SNAPSHOT_VERSION
 from features.loan_obligations import RULE_VERSION as LOAN_REVIEW_VERSION, review_loan_obligations
@@ -378,8 +377,6 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
     consent = latest_consent(db, app.application_id)
     if not has_active_consent(consent, 'bank'):
         raise HTTPException(403, "Recorded bank-statement and personal-data processing consent is required")
-    record_demo_receipt(app.application_id, '/assess/bank-cashflow', {
-        'statement_files': statement_files, 'salary_files': salary_files, 'utility_files': utility_files})
     if len(salary_files) > MAX_FILES or len(utility_files) > MAX_FILES:
         raise HTTPException(422, "Upload at most 12 files per supporting category")
     missing_support_consent = []

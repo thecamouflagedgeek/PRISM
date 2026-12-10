@@ -18,7 +18,6 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from core.session_store import get_session
-from core.demo_receipt import record_demo_receipt
 from database.db import get_db
 from database.models import (Application, Consent as DbConsent, Document,
     ExperimentalAssessment, User, AuditEvent)
@@ -275,7 +274,6 @@ async def assess_credit_card_statements(
     session, app = _session_owner(session_id, db)
     cutoff = app.application_date.strftime("%Y-%m")
     request_id = str(uuid4())
-    record_demo_receipt(app.application_id, '/assess/credit-card-statements', {'statement_files': statement_files}, prediction_cutoff_month)
     logging.getLogger('uvicorn.error').info(
         "assessment request_id=%s application_id=%s type=CREDIT_ACCOUNT_EXPERIMENTAL files=%s category=CARD stage=received",
         request_id, app.application_id, len(statement_files))

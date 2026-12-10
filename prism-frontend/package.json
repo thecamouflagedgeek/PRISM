@@ -4,9 +4,6 @@
   "version": "1.0.0-deployment",
   "type": "module",
   "scripts": {
-    "demo:backend": "node scripts/demo-backend.mjs",
-    "demo:frontend": "vite --host 127.0.0.1 --port 5173 --strictPort --mode demo",
-    "test:browser": "playwright test",
     "dev": "vite",
     "build": "vite build",
     "test:contracts": "node --test src/assessmentContract.test.js src/lenderAssessmentContract.test.js src/services/assessmentWorkflow.test.js",
@@ -29,7 +26,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
-    "@playwright/test": "^1.64.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",

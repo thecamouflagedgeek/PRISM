@@ -22,20 +22,6 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  demoFixtures: async (sessionId) => {
-    const manifest = await request('/demo-fixtures', { headers: { 'session-id': sessionId } });
-    const selected = { bankStatements: [], creditCards: [], salary: [], utility: [] };
-    const loaded = await Promise.all(manifest.files.map(async item => {
-      const response = await fetch(`${API_BASE_URL}/demo-fixtures/${item.category}/${encodeURIComponent(item.name)}`, {
-        headers: { 'session-id': sessionId }, signal: AbortSignal.timeout(30000),
-      });
-      if (!response.ok) throw new Error(`Synthetic file selection failed (${response.status}).`);
-      return { category: item.category === 'bank' ? 'bankStatements' : item.category,
-        file: new File([await response.blob()], item.name, { type: 'application/pdf' }) };
-    }));
-    loaded.forEach(({ category, file }) => selected[category].push(file));
-    return { files: selected, cutoffMonth: manifest.cutoff_month };
-  },
   signInMethod: () => request("/auth/method"),
   signup: (phone_number, role = "borrower", email = null) => request("/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(email ? { phone_number, role, email } : { phone_number, role }) }),
   verifyOtp: (phone_number, otp, role = "borrower") => request("/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone_number, otp, role }) }),
