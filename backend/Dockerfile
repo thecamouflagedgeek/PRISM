@@ -5,8 +5,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/backend
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# requirements.lock pins every package, so rebuilding gives the same environment.
+COPY requirements.lock .
+RUN pip install -r requirements.lock
 COPY . .
 RUN useradd --create-home --uid 10001 prism && mkdir -p /data/documents && chown -R prism /data /app
 USER prism
