@@ -3,7 +3,7 @@
 Equivalent to legacy SQL files 000-004 (backend/database/legacy_sql_migrations),
 with key types aligned to the ORM (INTEGER), as the original live database
 used (see legacy 005). A database already built from those SQL files can be
-adopted with ``alembic stamp 0001`` (see docs/deployment/DATABASE.md).
+adopted with ``alembic stamp 0001`` (see docs/DATABASE.md).
 
 Revision ID: 0001
 Revises:
