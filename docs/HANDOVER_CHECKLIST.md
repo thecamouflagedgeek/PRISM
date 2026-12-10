@@ -30,7 +30,7 @@
 
 ## 3. What to carry on installation day
 
-* [ ] **Laptop or USB disk with the offline bundle** (`D:\PRISM_offline_bundle`, about 2 GB): container
+* [ ] **Laptop or USB disk with the offline bundle** (`D:\PRISM_offline_bundle`, about 1.1 GB): container
       images, Python packages for Windows and Linux, built web UI, source code (`source\prism.bundle`),
       `SHA256SUMS.txt`.
 * [ ] **Installers** (not in git; download beforehand and put them in the bundle's `installers` folder):

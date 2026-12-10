@@ -44,10 +44,10 @@ if (-not $SkipImages) {
 }
 
 Write-Step "Downloading Python packages"
-& $py[0] @pyRest -m pip download --disable-pip-version-check -r backend\requirements.lock -d "$Out\wheels\windows" `
+& $py[0] @pyRest -m pip download --disable-pip-version-check --timeout 120 --retries 10 -r backend\requirements.lock -d "$Out\wheels\windows" `
     --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp
 if ($LASTEXITCODE) { Fail "downloading Windows wheels failed" }
-& $py[0] @pyRest -m pip download --disable-pip-version-check -r backend\requirements.lock -d "$Out\wheels\linux" `
+& $py[0] @pyRest -m pip download --disable-pip-version-check --timeout 120 --retries 10 -r backend\requirements.lock -d "$Out\wheels\linux" `
     --only-binary=:all: --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux_2_28_x86_64 `
     --python-version 3.12 --implementation cp
 if ($LASTEXITCODE) { Fail "downloading Linux wheels failed" }
@@ -67,7 +67,7 @@ Write-Ok "web UI built"
 Write-Step "Packing the source code"
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 $commit = (git rev-parse HEAD).Trim()
-git bundle create "$Out\source\prism.bundle" $branch
+git bundle create "$Out\source\prism.bundle" HEAD $branch
 if ($LASTEXITCODE) { Fail "git bundle failed" }
 if ($TesseractInstaller) { Copy-Item -ErrorAction Stop $TesseractInstaller "$Out\installers\"; Write-Ok "Tesseract installer copied" }
 else { Write-Warn "No -TesseractInstaller given: download it separately for native Windows installs (docs\INSTALL.md)." }
