@@ -4,6 +4,7 @@ from pathlib import Path
 import socket
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 import unittest
@@ -124,7 +125,12 @@ class AssessEndpointTests(unittest.TestCase):
         self.assertEqual("utility_extraction_quality_low" in body["warnings"], quality_low)
 
     def test_malformed_document_returns_no_score(self):
-        http_status, body = self.post_assess(b"not a valid PDF")
+        # Bytes that are not a PDF at all are refused before parsing (file-signature check).
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            self.post_assess(b"not a valid PDF")
+        self.assertEqual(refused.exception.code, 415)
+        # A damaged PDF reaches the parser and still produces no score.
+        http_status, body = self.post_assess(b"%PDF-1.4 damaged synthetic file")
         self.assertEqual(http_status, 200)
         self.assertEqual(body["status"], "INSUFFICIENT_EXPERIMENTAL_EVIDENCE")
         self.assertIsNone(body["pd"])

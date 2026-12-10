@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import fitz
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from core.upload_checks import check_signature
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -185,6 +186,7 @@ def _extract_uploaded(file: UploadFile, *, session, app, db, ocr_engine):
     content = file.file.read(MAX_FILE_BYTES + 1)
     if not content or len(content) > MAX_FILE_BYTES:
         raise HTTPException(413, "Each statement must be between 1 byte and 15 MB")
+    check_signature(suffix, content)
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
     try:
         tmp.write(content)

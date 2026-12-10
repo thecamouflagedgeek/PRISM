@@ -11,9 +11,13 @@ from route.assessment_routes import save_temp
 from ingestion.universal_pipeline import TextExtractor
 
 
+SIGNATURE = {".pdf": b"%PDF-1.7\n", ".jpg": b"\xff\xd8\xff\xe0", ".jpeg": b"\xff\xd8\xff\xe0", ".png": b"\x89PNG\r\n\x1a\n"}
+
+
 @pytest.mark.parametrize("filename", ["statement.pdf", "statement.jpg", "statement.jpeg", "statement.png"])
 def test_supported_upload_suffix_is_preserved(filename):
-    path = asyncio.run(save_temp(UploadFile(filename=filename, file=BytesIO(b"synthetic file bytes"))))
+    content = SIGNATURE[Path(filename).suffix] + b"synthetic file bytes"
+    path = asyncio.run(save_temp(UploadFile(filename=filename, file=BytesIO(content))))
     try:
         assert Path(path).suffix == Path(filename).suffix
     finally:
@@ -23,6 +27,13 @@ def test_supported_upload_suffix_is_preserved(filename):
 def test_unsupported_upload_suffix_is_rejected():
     with pytest.raises(HTTPException) as error:
         asyncio.run(save_temp(UploadFile(filename="statement.csv", file=BytesIO(b"data"))))
+    assert error.value.status_code == 415
+
+
+@pytest.mark.parametrize("filename", ["statement.pdf", "statement.png"])
+def test_content_that_does_not_match_the_extension_is_rejected(filename):
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(save_temp(UploadFile(filename=filename, file=BytesIO(b"MZ\x90\x00 executable bytes"))))
     assert error.value.status_code == 415
 
 

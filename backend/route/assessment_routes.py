@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, Header, HTTPException, Depends, Form
+from core.upload_checks import MAX_UPLOAD_BYTES, check_signature
 import tempfile
 import os
 from datetime import datetime
@@ -71,11 +72,11 @@ async def save_temp(file: UploadFile):
     if not file.filename:
         return None
 
-    contents = await file.read()
-
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    if not contents or len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Each document must be between 1 byte and 15 MB")
     suffix = Path(file.filename).suffix.lower()
-    if suffix not in {".pdf", ".jpg", ".jpeg", ".png"}:
-        raise HTTPException(415, "Supported document formats are PDF, JPG, JPEG, and PNG")
+    check_signature(suffix, contents)
 
     tmp = tempfile.NamedTemporaryFile(
         delete=False,

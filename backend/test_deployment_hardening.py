@@ -285,3 +285,13 @@ def test_ocr_rasterises_pdfs_without_poppler(monkeypatch):
         pages = OCRService._rasterise_pages(str(FIXTURES / "Utility_Bill_2026-03.pdf"))
     assert len(pages) == 1
     assert pages[0].mode == "RGB" and pages[0].width > 1000  # 200 dpi render of an A4 page
+
+
+def test_upload_with_wrong_file_signature_is_rejected():
+    body, _ = _login()
+    h = {"session-id": body["session_id"]}
+    client.post("/consent", json={"session_id": body["session_id"], "consent_bank": True, "consent_dpdpa": True})
+    fake = ("statement.pdf", b"MZ\x90\x00 this is not a PDF", "application/pdf")
+    response = client.post("/assess/bank-cashflow", headers=h, files=[("statement_files", fake)])
+    assert response.status_code == 415
+    assert "does not match" in response.json()["detail"]

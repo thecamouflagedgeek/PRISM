@@ -14,6 +14,7 @@ import logging
 import fitz
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from core.upload_checks import check_signature
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -51,6 +52,7 @@ def _supporting(file, category, app, db, ocr_engine):
     data = file.file.read(MAX_FILE_BYTES + 1)
     if not data or len(data) > MAX_FILE_BYTES:
         raise HTTPException(413, "Each supporting document must be between 1 byte and 15 MB")
+    check_signature(suffix, data)
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp:
         temp.write(data)
     try:
@@ -194,6 +196,7 @@ def _ingest(file: UploadFile, session, app, db, ocr_engine, password=None):
     data = file.file.read(MAX_FILE_BYTES + 1)
     if not data or len(data) > MAX_FILE_BYTES:
         raise HTTPException(413, "Each statement must be between 1 byte and 15 MB")
+    check_signature(suffix, data)
     temp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
     try:
         temp.write(data); temp.close()
