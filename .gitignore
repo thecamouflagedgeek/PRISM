@@ -98,12 +98,6 @@ temp_page.jpg
 # Detailed audit of the original repository names locations of personal data; never commit it.
 /docs/handover/ORIGINAL_PRISM_Audit*
 
-# Assistant and editor tool files
-.claude/
-CLAUDE.md
-CLAUDE.local.md
-.cursor/
-.aider*
 
 # Database backups and the offline bundle (kept outside git)
 /backups/
