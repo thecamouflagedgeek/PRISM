@@ -59,7 +59,7 @@ def test_invalid_inputs_are_rejected(override):
 
 def test_tenure_api_routes_reject_missing_or_wrong_role_without_database_writes():
     from fastapi.testclient import TestClient
-    from core.session_store import create_session, _sessions
+    from core.session_store import create_session, revoke_session
     from main import app
 
     borrower = create_session("synthetic-tenure-borrower", user_id=911, application_id=912, role="borrower")
@@ -72,4 +72,4 @@ def test_tenure_api_routes_reject_missing_or_wrong_role_without_database_writes(
                 headers={"session-id": borrower.session_id}, json=payload)
         assert response.status_code == 403
     finally:
-        _sessions.pop(borrower.session_id, None)
+        revoke_session(borrower.session_id)

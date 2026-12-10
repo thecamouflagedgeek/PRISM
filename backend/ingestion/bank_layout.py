@@ -53,6 +53,21 @@ def extract_native_table(path, password=None):
                 if len(clusters[0])<2 or (len(clusters)>1 and len(clusters[0])==len(clusters[1])):
                     rejected.append({'source_page':page_no,'reason':'REFLOWED_DATE_COLUMN'});continue
                 dates=clusters[0]
+            # PRISM-Deployment fix: descriptions that wrap onto a line above or
+            # below the date baseline (vertically centred table cells) were
+            # truncated to the baseline line. Assign each off-baseline word in
+            # the description column to the nearest transaction row (<= 14 pt).
+            narration_right = min(columns.values()) - 8
+            continuation = {}
+            if dates:
+                for word in words:
+                    if header is not None and word[1] <= header + 4: continue
+                    if not (dates[0][2] + 3 < word[0] < narration_right): continue
+                    if any(d[1] - 3 <= word[1] <= d[1] + 8 for d in dates): continue
+                    if MONEY.fullmatch(word[4]) or DATE.fullmatch(word[4]): continue
+                    nearest = min(range(len(dates)), key=lambda i: abs(dates[i][1] - word[1]))
+                    if abs(dates[nearest][1] - word[1]) <= 14:
+                        continuation.setdefault(nearest, []).append(word)
             for index, date in enumerate(dates):
                 # Transaction amounts share the date's baseline. A broad band
                 # up to the next date can accidentally absorb statement-summary
@@ -74,7 +89,8 @@ def extract_native_table(path, password=None):
                 debit,credit,balance=values.get('debit'),values.get('credit'),values.get('balance')
                 if balance is None or (debit is None)==(credit is None):
                     rejected.append({'source_page':page_no,'source_line':index+1,'reason':'AMBIGUOUS_AMOUNT_COLUMN'});continue
-                description=' '.join(w[4] for w in band if date[2]+3<w[0]<min(columns.values())-8)
+                narration_words=[w for w in band if date[2]+3<w[0]<narration_right]+continuation.get(index,[])
+                description=' '.join(w[4] for w in sorted(narration_words,key=lambda w:(round(w[1]),w[0])))
                 date_text=date[4].lstrip("'")
                 parsed=pd.to_datetime(date_text,format='%Y-%m-%d' if re.match(r'^\d{4}-',date_text) else 'mixed',dayfirst=True,errors='coerce')
                 if pd.isna(parsed):

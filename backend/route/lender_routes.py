@@ -25,6 +25,18 @@ from route.experimental_assessment_routes import _assessment_payload
 from route.tenure_schemas import TenureComparisonRequest
 from features.portfolio_sentiment import portfolio_sentiment_status
 from features.repayment_tenure import compare_repayment_tenures
+from auth.phone import mask_phone
+from database.crud import latest_consent
+
+PHONE_FIELDS = ("performed_by", "assigned_to", "updated_by")
+
+
+def _mask_details(details: dict | None) -> dict:
+    data = dict(details or {})
+    for key in PHONE_FIELDS:
+        if isinstance(data.get(key), str):
+            data[key] = mask_phone(data[key])
+    return data
 
 router = APIRouter(prefix="/lender", tags=["Lender"])
 FROZEN_MODEL_NAME = "PRISM_PHASE2F_FROZEN"
@@ -58,6 +70,23 @@ def _case_snapshot(db, application_id: int):
     }
 
 
+def _assert_case_access(db, application_id: int, session) -> dict:
+    """A lender may open an unassigned case or one assigned to them; never another lender's case."""
+    snapshot = _case_snapshot(db, application_id)
+    owner = snapshot.get("assigned_to")
+    if owner and owner != session.phone_number:
+        raise HTTPException(status_code=403, detail="This application is assigned to another lender")
+    return snapshot
+
+
+def _public_snapshot(snapshot: dict, session) -> dict:
+    out = dict(snapshot)
+    out["assigned_to_me"] = bool(snapshot.get("assigned_to")) and snapshot.get("assigned_to") == session.phone_number
+    out["assigned_to"] = mask_phone(snapshot.get("assigned_to"))
+    out["updated_by"] = mask_phone(snapshot.get("updated_by"))
+    return out
+
+
 def _is_frozen_shadow_score(score):
     return bool(score and score.model_name == FROZEN_MODEL_NAME
                 and score.score_status == "EXPERIMENTAL_SHADOW_SCORE")
@@ -85,6 +114,7 @@ def lender_tenure_comparison(application_id: int, request: TenureComparisonReque
     application = db.query(Application).filter_by(application_id=application_id).first()
     if application is None:
         raise HTTPException(404, "Application not found")
+    _assert_case_access(db, application_id, _session)
     baseline = (db.query(BankCashflowAssessment)
         .filter_by(application_id=application_id)
         .order_by(BankCashflowAssessment.created_at.desc()).first())
@@ -109,12 +139,12 @@ def _latest_score_subquery():
     )
 
 
-def _application_summary(application, user, score, document_count, db=None):
+def _application_summary(application, user, score, document_count, db=None, session=None):
     result = {
         "application_id": application.application_id,
         "application_date": application.application_date,
         "application_status": application.application_status,
-        "borrower_phone": user.phone,
+        "borrower_phone": mask_phone(user.phone),
         "risk_score": score.credit_score if _is_frozen_shadow_score(score) else None,
         "probability_of_default": score.probability_default if _is_frozen_shadow_score(score) else None,
         "risk_tier": None,
@@ -153,7 +183,8 @@ def _application_summary(application, user, score, document_count, db=None):
         result["loan_overlapping_month_count"] = len(obligation_review.get("overlapping_months") or {})
         result["bank_fraud_status"] = fraud.get("fraud_status")
         result["bank_fraud_flag_count"] = len(fraud.get("flags") or [])
-        result["review"] = _case_snapshot(db, application.application_id)
+        snapshot = _case_snapshot(db, application.application_id)
+        result["review"] = _public_snapshot(snapshot, session) if session is not None else snapshot
     return result
 
 
@@ -173,7 +204,13 @@ def list_applications(db: Session = Depends(get_db), _session=Depends(require_le
         .order_by(Application.application_date.desc())
         .all()
     )
-    return {"applications": [_application_summary(*row, db=db) for row in rows]}
+    visible = []
+    for row in rows:
+        owner = _case_snapshot(db, row[0].application_id).get("assigned_to")
+        if owner and owner != _session.phone_number:
+            continue  # assigned to another lender
+        visible.append(_application_summary(*row, db=db, session=_session))
+    return {"applications": visible}
 
 
 @router.get("/applications/{application_id}")
@@ -187,6 +224,7 @@ def get_application_assessment(application_id: int, db: Session = Depends(get_db
     if application_row is None:
         raise HTTPException(status_code=404, detail="Application not found")
     application, user = application_row
+    _assert_case_access(db, application_id, _session)
     db.add(AuditEvent(application_id=application_id, action="lender_application_viewed",
         entity="application", status="success", event_timestamp=datetime.utcnow(),
         details={"performed_by": _session.phone_number, "access_scope": "borrower_application_review"}))
@@ -221,9 +259,9 @@ def get_application_assessment(application_id: int, db: Session = Depends(get_db
         "event_id": event.event_id,
         "action": event.action,
         "timestamp": event.event_timestamp.isoformat(),
-        "performed_by": (event.details or {}).get("performed_by"),
+        "performed_by": mask_phone((event.details or {}).get("performed_by")),
         "review_status": (event.details or {}).get("review_status"),
-        "assigned_to": (event.details or {}).get("assigned_to"),
+        "assigned_to": mask_phone((event.details or {}).get("assigned_to")),
         "note": (event.details or {}).get("note"),
         "requested_information": (event.details or {}).get("requested_information", []),
     } for event in review_events]
@@ -234,7 +272,7 @@ def get_application_assessment(application_id: int, db: Session = Depends(get_db
             "application_id": application.application_id,
             "application_date": application.application_date,
             "application_status": application.application_status,
-            "borrower_phone": user.phone,
+            "borrower_phone": mask_phone(user.phone),
         },
         "credit_risk": ({
             "status": "EXPERIMENTAL_SHADOW_SCORE",
@@ -277,9 +315,11 @@ def get_application_assessment(application_id: int, db: Session = Depends(get_db
             assessment_type=bank_cashflow.assessment_type, model_version=bank_cashflow.model_version,
             status=bank_cashflow.assessment_status, score=bank_cashflow.score,
             pd=None, assessment_timestamp=bank_cashflow.created_at.isoformat()) if bank_cashflow else None),
-        "review": _case_snapshot(db, application_id),
+        "review": _public_snapshot(_case_snapshot(db, application_id), _session),
         "review_history": review_history,
-        "consent": (lambda c: {"bank": c.bank_consent, "salary": c.salary_consent, "utility": c.utility_consent, "dpdpa": c.dpdpa_consent})(db.query(Consent).filter(Consent.application_id == application_id).first()) if db.query(Consent).filter(Consent.application_id == application_id).first() else {},
+        "consent": (lambda c: {"bank": c.bank_consent, "salary": c.salary_consent, "utility": c.utility_consent,
+                               "dpdpa": c.dpdpa_consent, "withdrawn": c.withdrawn_at is not None} if c else {})(
+            latest_consent(db, application_id)),
         "fraud_risk": details.fraud_risk if details else {},
         "document_risk": details.document_risk if details else {},
         "documents": [
@@ -312,7 +352,7 @@ def update_lender_case(application_id: int, update: LenderCaseUpdate,
     if application is None:
         raise HTTPException(status_code=404, detail="Application not found")
 
-    current = _case_snapshot(db, application_id)
+    current = _assert_case_access(db, application_id, _session)
     note = update.note.strip()
     requested = [item.strip() for item in update.requested_information if item.strip()]
     review_status = current["review_status"]
@@ -343,12 +383,21 @@ def update_lender_case(application_id: int, update: LenderCaseUpdate,
     db.add(event)
     db.commit()
     db.refresh(event)
-    return {"review": _case_snapshot(db, application_id), "event_id": event.event_id,
+    return {"review": _public_snapshot(_case_snapshot(db, application_id), _session), "event_id": event.event_id,
         "message": "Case update recorded in the audit trail. PRISM has not contacted the borrower."}
 
 
 @router.get("/audit-events")
 def list_audit_events(db: Session = Depends(get_db), _session=Depends(require_lender)):
     rows = db.query(AuditEvent).order_by(AuditEvent.event_timestamp.desc()).limit(500).all()
-    return {"events": [{"event_id": row.event_id, "application_id": row.application_id, "action": row.action,
-        "entity": row.entity, "status": row.status, "timestamp": row.event_timestamp.isoformat(), "details": row.details or {}} for row in rows]}
+    access: dict[int, bool] = {}
+    events = []
+    for row in rows:
+        if row.application_id not in access:
+            owner = _case_snapshot(db, row.application_id).get("assigned_to")
+            access[row.application_id] = not owner or owner == _session.phone_number
+        if access[row.application_id]:
+            events.append({"event_id": row.event_id, "application_id": row.application_id, "action": row.action,
+                "entity": row.entity, "status": row.status, "timestamp": row.event_timestamp.isoformat(),
+                "details": _mask_details(row.details)})
+    return {"events": events}

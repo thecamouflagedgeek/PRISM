@@ -1,5 +1,6 @@
 """PostgreSQL-backed verification using only synthetic borrower/application rows."""
 from __future__ import annotations
+import shutil
 
 from datetime import datetime
 import json
@@ -70,6 +71,8 @@ def multipart(paths):
     return [("statement_files", (path.name, path.read_bytes(), "application/pdf")) for path in paths]
 
 
+@pytest.mark.skipif(shutil.which("tesseract") is None or shutil.which("pdftoppm") is None,
+                    reason="Tesseract OCR and Poppler are not installed (both are installed in the Docker image)")
 def test_document_extraction_digital_scanned_pdf_and_image_and_classifier():
     ocr = get_ocr_engine()
     samples = [FIXTURES / "consistent_2026-09.pdf",

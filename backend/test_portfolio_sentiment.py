@@ -32,7 +32,7 @@ def test_sentiment_audit_requires_documented_provenance_and_never_returns_exampl
 
 def test_portfolio_sentiment_api_is_lender_authenticated_and_returns_unavailable():
     from fastapi.testclient import TestClient
-    from core.session_store import create_session, _sessions
+    from core.session_store import create_session, revoke_session
     from main import app
 
     borrower = create_session("synthetic-sentiment-borrower", user_id=901, role="borrower")
@@ -46,5 +46,5 @@ def test_portfolio_sentiment_api_is_lender_authenticated_and_returns_unavailable
         assert response.json()["status"] == "UNAVAILABLE"
         assert response.json()["portfolio_aggregate"] is None
     finally:
-        _sessions.pop(borrower.session_id, None)
-        _sessions.pop(lender.session_id, None)
+        revoke_session(borrower.session_id)
+        revoke_session(lender.session_id)

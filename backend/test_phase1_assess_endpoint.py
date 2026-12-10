@@ -8,13 +8,50 @@ import urllib.request
 import uuid
 import unittest
 
+import shutil
+from datetime import datetime
+
+import pytest
 import uvicorn
 
 from core.session_store import create_session
+from database.crud import save_consent
+from database.db import SessionLocal
+from database.models import Application, User
 from main import app
 
 
 ROOT = Path(__file__).parent
+# PRISM-Deployment: the original used backend/temp/HDFC_Bank_Statement.pdf and temp/12.pdf, whose
+# provenance is unverified (not imported). These labelled synthetic fixtures replace them.
+FIXTURES = ROOT.parent / "tests" / "fixtures" / "prism_demo_validated"
+SYNTHETIC_BANK = FIXTURES / "Bank_Statement_2026-03.pdf"   # > 180 days old relative to the audit date -> stale
+SYNTHETIC_UTILITY = FIXTURES / "Utility_Bill_2026-03.pdf"
+
+
+def scanned_copy(pdf_path: Path) -> bytes:
+    """Rasterise a synthetic PDF into an image-only PDF (a genuine 'scanned' document, built at test time)."""
+    import fitz
+    source = fitz.open(pdf_path)
+    out = fitz.open()
+    for page in source:
+        pix = page.get_pixmap(dpi=200)
+        new = out.new_page(width=page.rect.width, height=page.rect.height)
+        new.insert_image(new.rect, stream=pix.tobytes("png"))
+    return out.tobytes()
+
+
+def borrower_session(utility_consent: bool):
+    db = SessionLocal()
+    try:
+        user = User(phone=f"+9197{uuid.uuid4().int % 10**8:08d}", created_at=datetime.utcnow())
+        db.add(user); db.flush()
+        application = Application(user_id=user.user_id, application_date=datetime.utcnow(), application_status="IN_PROGRESS")
+        db.add(application); db.commit()
+        save_consent(db, application.application_id, True, False, utility_consent, True)
+        return create_session(user.phone, user_id=user.user_id, application_id=application.application_id, role="borrower")
+    finally:
+        db.close()
 
 
 class AssessEndpointTests(unittest.TestCase):
@@ -39,9 +76,7 @@ class AssessEndpointTests(unittest.TestCase):
         cls.thread.join(timeout=5)
 
     def post_assess(self, bank_bytes, utility_bytes=None):
-        session = create_session("phase1-endpoint-test")
-        session.consent_bank = True
-        session.consent_utility = utility_bytes is not None
+        session = borrower_session(utility_consent=utility_bytes is not None)
         boundary = "----PRISM" + uuid.uuid4().hex
         parts = []
         files = [("bank_file", "bank.pdf", bank_bytes)]
@@ -58,7 +93,7 @@ class AssessEndpointTests(unittest.TestCase):
             return response.status, json.loads(response.read())
 
     def test_machine_readable_stale_bank_document_is_insufficient(self):
-        bank = (ROOT / "temp" / "HDFC_Bank_Statement.pdf").read_bytes()
+        bank = SYNTHETIC_BANK.read_bytes()
         http_status, body = self.post_assess(bank)
         self.assertEqual(http_status, 200)
         self.assertEqual(body["status"], "INSUFFICIENT_EXPERIMENTAL_EVIDENCE")
@@ -66,11 +101,13 @@ class AssessEndpointTests(unittest.TestCase):
         self.assertIsNone(body["display_score"])
         self.assertIn("CREDIT_CARD_STATEMENT_AND_REPAYMENT_HISTORY_REQUIRED", body["data_sufficiency"]["reasons"])
         self.assertIn("bank_document_stale", body["warnings"])
-        self.assertEqual(body["extraction"]["bank"]["method"], "native_text")
+        # Synthetic fixture is parsed by the native coordinate table reader (original HDFC sample used text).
+        self.assertIn(body["extraction"]["bank"]["method"], {"native_text", "native_coordinates"})
 
+    @pytest.mark.skipif(shutil.which("tesseract") is None, reason="Tesseract OCR is not installed (installed in the Docker image)")
     def test_scanned_utility_uses_ocr_but_still_gates_on_history_and_quality(self):
-        bank = (ROOT / "temp" / "HDFC_Bank_Statement.pdf").read_bytes()
-        scanned_utility = (ROOT / "temp" / "12.pdf").read_bytes()
+        bank = SYNTHETIC_BANK.read_bytes()
+        scanned_utility = scanned_copy(SYNTHETIC_UTILITY)
         http_status, body = self.post_assess(bank, scanned_utility)
         self.assertEqual(http_status, 200)
         self.assertEqual(body["status"], "INSUFFICIENT_EXPERIMENTAL_EVIDENCE")
@@ -91,7 +128,7 @@ class AssessEndpointTests(unittest.TestCase):
         self.assertIn("warning", body["extraction"]["bank"])
 
     def test_response_uses_canonical_frontend_fields(self):
-        bank = (ROOT / "temp" / "HDFC_Bank_Statement.pdf").read_bytes()
+        bank = SYNTHETIC_BANK.read_bytes()
         _, body = self.post_assess(bank)
         for field in ("application_id", "assessment_id", "assessment_status", "model_version", "score",
                       "probability_of_default", "risk_tier", "feature_coverage", "feature_values",

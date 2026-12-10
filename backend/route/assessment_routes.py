@@ -20,7 +20,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 from fastapi import Depends
 from database.db import get_db
-from database.crud import (save_document, update_document_status, save_features, save_risk_score,
+from database.crud import (has_active_consent, latest_consent, save_document, update_document_status, save_features, save_risk_score,
     save_shap_explanations, save_assessment_details, mark_application_assessed, save_audit_event)
 from database.models import Application
 from database.models import AuditEvent
@@ -111,7 +111,7 @@ def process_doc(parser, engineer_cls, path, ocr_engine=None):
 
     Returns only engineered features.
     """
-    raw = parser.extract(path, password=password)
+    raw = parser.extract(path)
     df = parser.transform(raw)
 
     parser.validate(df)
@@ -330,11 +330,16 @@ async def assess(
             "Invalid session",
         )
 
-    if not session.consent_bank:
+    if session.role != "borrower" or session.application_id is None:
+        raise HTTPException(403, "An active borrower application is required")
+    consent = latest_consent(db, session.application_id)
+    if not has_active_consent(consent, "bank"):
         raise HTTPException(
             403,
             "Bank consent required",
         )
+    session.consent_salary = bool(consent.salary_consent)
+    session.consent_utility = bool(consent.utility_consent)
 
     # -----------------------------------------------------------------------
     # INITIALIZE DOCUMENT DATA
@@ -673,38 +678,7 @@ async def assess(
         "financial_health": financial_health,
     }
 
-    # -----------------------------------------------------------------------
-    # NaN DEBUG CHECK
-    # -----------------------------------------------------------------------
-
-    def find_nan(obj, path="root"):
-
-        if isinstance(obj, dict):
-
-            for key, value in obj.items():
-                find_nan(
-                    value,
-                    f"{path}.{key}",
-                )
-
-        elif isinstance(obj, list):
-
-            for index, value in enumerate(obj):
-                find_nan(
-                    value,
-                    f"{path}[{index}]",
-                )
-
-        elif isinstance(obj, float):
-
-            if math.isnan(obj):
-                print(
-                    "NaN found at:",
-                    path,
-                )
-
     response = clean_json(response)
-    find_nan(response)
 
     return response
 
@@ -735,7 +709,10 @@ async def whatif(payload: WhatIfRequest, session_id: str = Header(...)):
     if not session:
         raise HTTPException(401, "Invalid session")
     if not getattr(session, "assessment_result", None) or session.assessment_result.get("status") != "SCORED":
-        raise HTTPException(400, "A scored assessment is required before what-if simulation")
+        # /assess deliberately withholds the legacy synthetic-data scorecard (see mark_as_pending_frozen_scorecard),
+        # so this simulation cannot run. Use POST /assess/bank-cashflow/{id}/what-if instead.
+        raise HTTPException(409, "No scored legacy assessment exists. The legacy scorecard is withheld because it was "
+                                 "trained on synthetic data; use the bank cash-flow what-if instead.")
     bank = dict(session.bank_features or {})
     salary = dict(session.salary_features or {})
     utility = dict(session.utility_features or {})

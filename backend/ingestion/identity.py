@@ -5,7 +5,7 @@ import unicodedata
 
 IDENTITY_LABEL = re.compile(
     r"^\s*(account\s+holder(?:\s+name)?|name\s+of\s+account\s+holder|account\s+name|"
-    r"customer\s+name|consumer\s+name|billing\s+name|employee\s+name|"
+    r"customer\s+name|customer|consumer\s+name|billing\s+name|employee\s+name|"
     r"applicant\s+name|payee\s+name|full\s+name|name)\s*[:\-]?\s*(.*?)\s*$", re.I)
 NON_NAME = re.compile(r"\b(?:account|savings|current|salary|customer|employee|consumer|bill|statement|branch|address|"
                       r"ifsc|micr|bank|inr|male|female|date|amount|department|designation)\b", re.I)
@@ -33,7 +33,9 @@ def normalize_person_name(value: str | None) -> str | None:
 
 def extract_person_name(text: str) -> str | None:
     """Read only explicit person-name labels; reject conflicting names."""
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+    # PRISM-Deployment: many statements print several fields on one line separated by
+    # " | " (e.g. "Customer: A. Name | Period: March 2026"); evaluate each field separately.
+    lines = [re.sub(r"\s+", " ", part).strip() for line in text.splitlines() for part in re.split(r"\s+\|\s+", line)]
     names = set()
     for index, line in enumerate(lines):
         match = IDENTITY_LABEL.match(line)

@@ -22,7 +22,7 @@ from core.session_store import get_session
 from database.db import get_db
 from database.models import (Application, AuditEvent, BankCashflowAssessment,
                              Consent, Document, ExperimentalAssessment, RiskScore)
-from database.crud import save_document
+from database.crud import has_active_consent, latest_consent, save_document
 from features.bank_health_index import (ASSESSMENT_TYPE, INDEX_VERSION,
     calculate_bank_health_index, simulate_bank_health, score_observed_month)
 from route.experimental_assessment_routes import _session_owner
@@ -33,6 +33,9 @@ from features.thin_file_score import calculate_cashflow_snapshot, simulate_cashf
 from features.loan_obligations import RULE_VERSION as LOAN_REVIEW_VERSION, review_loan_obligations
 from features.repayment_tenure import compare_repayment_tenures
 from route.tenure_schemas import TenureComparisonRequest
+from features.cross_application_review import (RULE_VERSION as CROSS_REVIEW_VERSION, record_fingerprint,
+                                               review_cross_application)
+from document_validation.pdf_metadata import RULE_VERSION as METADATA_REVIEW_VERSION, review_pdf
 
 router = APIRouter(prefix="/assess/bank-cashflow", tags=["Experimental Bank Cashflow Assessment"])
 MAX_FILES = 12
@@ -139,8 +142,8 @@ async def preview_bank_statements(statement_files: list[UploadFile] = File(...),
         db: Session = Depends(get_db)):
     """Owned, consented extraction review; never calculates or edits a score."""
     session, app = _session_owner(session_id, db)
-    consent = db.query(Consent).filter_by(application_id=app.application_id).first()
-    if not consent or not consent.bank_consent or not consent.dpdpa_consent:
+    consent = latest_consent(db, app.application_id)
+    if not has_active_consent(consent, 'bank'):
         raise HTTPException(403, 'Recorded bank consent is required')
     if not 1 <= len(statement_files) <= MAX_FILES:
         raise HTTPException(422, 'Select between 1 and 12 statements')
@@ -200,8 +203,14 @@ def _ingest(file: UploadFile, session, app, db, ocr_engine, password=None):
         if doc is None:
             doc = save_document(db, app.application_id, "BANK_STATEMENT", file.filename or "statement", temp.name,
                                 parser_version="bank-index-v1")
+        authenticity = review_pdf(temp.name) if suffix == ".pdf" else {
+            "rule_version": METADATA_REVIEW_VERSION, "status": "NOT_REVIEWABLE", "indicators": [],
+            "limitations": ["Image uploads carry no PDF metadata to review."]}
         from route.assessment_routes import process_bank_doc
         features, tx, metadata = process_bank_doc(temp.name, ocr_engine, password=password)
+        record_fingerprint(db, document_id=doc.document_id, application_id=app.application_id,
+                           user_id=session.user_id, document_type="BANK_STATEMENT", document_hash=digest,
+                           account_reference_token=metadata.get("account_reference_token"))
         if len(tx) and "source_page" not in tx:
             tx["source_page"] = 1
         if len(tx) and "source_line" not in tx:
@@ -227,7 +236,8 @@ def _ingest(file: UploadFile, session, app, db, ocr_engine, password=None):
             "source_provenance": [{"source_document_id": int(doc.document_id), "source_page": int(r.source_page),
                 "source_line": int(r.source_line) if pd.notna(r.source_line) else None}
                 for r in tx.itertuples() if pd.notna(r.source_page)],
-            "findings": list(metadata.get("diagnostics") or [])}
+            "findings": list(metadata.get("diagnostics") or []),
+            "authenticity_review": authenticity}
         return doc, digest, tx, metadata, finding
     except HTTPException:
         raise
@@ -365,8 +375,8 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
     request_id = str(uuid4())
     logger.info("assessment request_id=%s application_id=%s type=%s files=%s category=BANK stage=received",
                 request_id, app.application_id, ASSESSMENT_TYPE, len(statement_files))
-    consent = db.query(Consent).filter_by(application_id=app.application_id).first()
-    if not consent or not consent.bank_consent or not consent.dpdpa_consent:
+    consent = latest_consent(db, app.application_id)
+    if not has_active_consent(consent, 'bank'):
         raise HTTPException(403, "Recorded bank-statement and personal-data processing consent is required")
     record_demo_receipt(app.application_id, '/assess/bank-cashflow', {
         'statement_files': statement_files, 'salary_files': salary_files, 'utility_files': utility_files})
@@ -394,6 +404,16 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
                    'PRISM could not verify a name on: ' + ', '.join(identity_check['unverified_documents']))
         raise HTTPException(422, 'IDENTITY_CHECK_FAILED: ' + problem +
             '. Upload documents for the same applicant, or use a clearer document with a readable name. No score was generated.')
+    support_rows = [db.get(Document, item['document_id']) for item in supporting_documents if item.get('document_id')]
+    for row in support_rows:
+        if row is not None:
+            record_fingerprint(db, document_id=row.document_id, application_id=app.application_id,
+                               user_id=session.user_id, document_type=row.document_type,
+                               document_hash=row.document_hash, account_reference_token=None)
+    cross_review = review_cross_application(db, application_id=app.application_id, user_id=session.user_id,
+        document_hashes=digests + [row.document_hash for row in support_rows if row is not None],
+        account_tokens=[m.get("account_reference_token") for m in metadata])
+    db.commit()
     tx = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     tokens = {m.get("account_reference_token") for m in metadata}
     tokens.discard(None)
@@ -446,10 +466,18 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
     result['monthly_balance_trend'] = [{'month':month,'average_balance':round(float(group.closing_balance.mean()),2),
         'minimum_balance':float(group.closing_balance.min()),'maximum_balance':float(group.closing_balance.max())}
         for month,group in trend.groupby('month',sort=True)]
+    result['cross_application_review'] = cross_review
+    result['document_authenticity_review'] = [{'document_id': f.get('document_id'), **(f.get('authenticity_review') or {})}
+                                              for f in findings if 'authenticity_review' in f]
     result['fraud_findings']['coverage'] = {
         'transactions_reviewed': len(tx), 'transaction_rules': 'evaluated',
         'identity_verification': identity_check['status'],
-        'loan_obligation_review': 'attached as a separate manual-review signal'}
+        'loan_obligation_review': 'attached as a separate manual-review signal',
+        'cross_application_review': cross_review['status'],
+        'identity_and_loan_stacking': (f"Cross-document name check: {identity_check['status']}. "
+            f"Cross-applicant duplicate-document/account review: {cross_review['status']} (this PRISM instance only). "
+            "Credit-bureau enquiries and loans held with other lenders are not assessed."),
+        'document_metadata_review': 'attached per document as a manual-review signal'}
     result['loan_obligation_review'] = review_loan_obligations(
         tx, observed_months=sorted(pd.to_datetime(tx.date, errors='coerce', dayfirst=True)
             .dropna().dt.to_period('M').astype(str).unique().tolist()),
@@ -470,7 +498,8 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
     result_version = result['model_version']
     identity = {"application_id": app.application_id, "input_hashes": sorted(digests), "version": result_version,
         "parser_version": "native-coordinate-v7", "supporting_document_ids": sorted(item['document_id'] for item in result['supporting_documents'] if item.get('document_id')),
-        "consent_scope": "BANK_CASHFLOW_EXPERIMENTAL", "loan_obligation_review_version": LOAN_REVIEW_VERSION}
+        "consent_scope": "BANK_CASHFLOW_EXPERIMENTAL", "loan_obligation_review_version": LOAN_REVIEW_VERSION,
+        "cross_application_review_version": CROSS_REVIEW_VERSION, "metadata_review_version": METADATA_REVIEW_VERSION}
     input_hash = sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     row = db.query(BankCashflowAssessment).filter_by(application_id=app.application_id, input_sha256=input_hash).first()
     created = row is None

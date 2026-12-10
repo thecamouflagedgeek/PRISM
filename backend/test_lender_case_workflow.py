@@ -27,7 +27,9 @@ def postgres_demo():
     db.commit()
     borrower = create_session(phone, user_id=user.user_id,
         application_id=application.application_id, role="borrower")
-    lender = create_session("synthetic-lender", user_id=None,
+    lender = create_session("+919000000001", user_id=None,
+        application_id=None, role="lender")
+    other_lender = create_session("+919000000002", user_id=None,
         application_id=None, role="lender")
 
     def override_db():
@@ -36,7 +38,8 @@ def postgres_demo():
     app.dependency_overrides[get_db] = override_db
     try:
         yield {"client": TestClient(app), "db": db, "user": user,
-            "application": application, "borrower": borrower, "lender": lender}
+            "application": application, "borrower": borrower, "lender": lender,
+            "other_lender": other_lender}
     finally:
         app.dependency_overrides.pop(get_db, None)
         db.close()
@@ -59,7 +62,9 @@ def test_lender_case_actions_are_persisted_and_return_in_case_history(postgres_d
     assigned = client.post(f"/lender/applications/{application_id}/case-updates",
         headers=headers, json={"action":"assign_to_me"})
     assert assigned.status_code == 200, assigned.text
-    assert assigned.json()["review"]["assigned_to"] == state["lender"].phone_number
+    # PRISM-Deployment: lender identities are masked in responses; ownership is exposed as a flag.
+    assert assigned.json()["review"]["assigned_to"] == "+91******0001"
+    assert assigned.json()["review"]["assigned_to_me"] is True
     assert assigned.json()["review"]["review_status"] == "IN_REVIEW"
 
     noted = client.post(f"/lender/applications/{application_id}/case-updates",
@@ -87,3 +92,30 @@ def test_lender_case_update_requires_lender_role(postgres_demo):
         headers={"session-id": state["borrower"].session_id},
         json={"action":"assign_to_me"})
     assert response.status_code == 403
+
+
+def test_assigned_case_is_hidden_and_forbidden_for_another_lender(postgres_demo):
+    state = postgres_demo
+    application_id = state["application"].application_id
+    client = state["client"]
+    mine = {"session-id": state["lender"].session_id}
+    other = {"session-id": state["other_lender"].session_id}
+    before = client.get("/lender/applications", headers=other).json()["applications"]
+    assert any(item["application_id"] == application_id for item in before)  # unassigned: visible to all lenders
+    assert client.post(f"/lender/applications/{application_id}/case-updates", headers=mine,
+                       json={"action": "assign_to_me"}).status_code == 200
+    after = client.get("/lender/applications", headers=other).json()["applications"]
+    assert not any(item["application_id"] == application_id for item in after)
+    assert client.get(f"/lender/applications/{application_id}", headers=other).status_code == 403
+    assert client.post(f"/lender/applications/{application_id}/case-updates", headers=other,
+                       json={"action": "add_note", "note": "x"}).status_code == 403
+    events = client.get("/lender/audit-events", headers=other).json()["events"]
+    assert not any(event["application_id"] == application_id for event in events)
+
+
+def test_borrower_phone_is_masked_for_lenders(postgres_demo):
+    state = postgres_demo
+    rows = state["client"].get("/lender/applications", headers={"session-id": state["lender"].session_id}).json()
+    row = next(item for item in rows["applications"] if item["application_id"] == state["application"].application_id)
+    assert row["borrower_phone"] != state["user"].phone
+    assert row["borrower_phone"].endswith(state["user"].phone[-4:]) and "*" in row["borrower_phone"]

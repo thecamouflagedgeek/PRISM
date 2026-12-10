@@ -66,8 +66,9 @@ def _session_owner(session_id: str, db: Session):
     app = db.query(Application).filter(Application.application_id == session.application_id).first()
     if app is None or app.user_id != session.user_id:
         raise HTTPException(403, "Borrower session is not authorized for this application")
-    consent = db.query(DbConsent).filter(DbConsent.application_id == app.application_id).first()
-    if not consent or not consent.dpdpa_consent:
+    from database.crud import has_active_consent, latest_consent
+    consent = latest_consent(db, app.application_id)
+    if not has_active_consent(consent):
         raise HTTPException(403, "Recorded personal-data processing consent is required")
     return session, app
 
@@ -102,6 +103,13 @@ def _assessment_payload(row: ExperimentalAssessment) -> dict:
             "logit": float(row.logit), "score_label": "Experimental Shadow Score",
             "pdo_presentation_only": True,
         }
+        if row.woe_values:
+            try:
+                from phase2.shadow_scorecard.artifacts import load_scorecard
+                from phase2.shadow_scorecard.linear_shap import shap_values
+                output["shap_explanation"] = shap_values(row.woe_values, load_scorecard())
+            except (KeyError, TypeError, ValueError):
+                output["shap_explanation"] = None
     else:
         output.update({"scorecard": None, "data_sufficiency": {
             "reasons": (row.evidence_validation or {}).get("blocking_reasons", []),

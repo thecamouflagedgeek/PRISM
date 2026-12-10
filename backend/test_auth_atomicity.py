@@ -21,8 +21,8 @@ class AuthAtomicityTests(unittest.TestCase):
              patch.object(service, "save_audit_event", side_effect=RuntimeError("audit storage unavailable")), \
              patch.object(service, "create_session") as create_session:
             with self.assertRaisesRegex(RuntimeError, "audit storage unavailable"):
-                service.verify(db, "synthetic-test-recipient", "123456")
-        create_user.assert_called_once_with(db, "synthetic-test-recipient", commit=False)
+                service.verify(db, "+919999900001", "123456")
+        create_user.assert_called_once_with(db, "+919999900001", commit=False)
         create_application.assert_called_once_with(db, user.user_id, commit=False)
         db.rollback.assert_called_once_with()
         db.commit.assert_not_called()
