@@ -52,10 +52,13 @@ jobs:
           python scripts/e2e_smoke.py --base-url http://localhost:8080/api \
             --lender-setup-command "docker compose exec -T backend python -m scripts.manage_users add --phone {phone} --role lender --name CI-Lender"
       - name: Backup
-        run: sh scripts/backup_docker.sh > step.log 2>&1 || { cat step.log; echo "::error::backup: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
+        run: |
+          sh scripts/backup_docker.sh > step.log 2>&1 || { cat step.log; echo "::error::backup failed: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
       - name: Restore
-        run: sh scripts/backup_docker.sh --restore "backups/$(ls backups | tail -1)" > step.log 2>&1 || { cat step.log; echo "::error::restore: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
+        run: |
+          sh scripts/backup_docker.sh --restore "backups/$(ls backups | tail -1)" > step.log 2>&1 || { cat step.log; echo "::error::restore failed: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
       - name: Health check after restore
-        run: sh scripts/verify.sh > step.log 2>&1 || { cat step.log; echo "::error::verify: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
+        run: |
+          sh scripts/verify.sh > step.log 2>&1 || { cat step.log; echo "::error::verify failed: $(tail -n 8 step.log | tr '\n' ' ')"; exit 1; }
       - if: always()
         run: docker compose logs
