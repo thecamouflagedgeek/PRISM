@@ -39,8 +39,8 @@ read-only (13 Nov 2026):
   contributions and labelled them `shap_value`. `main` deliberately replaced this, and its
   tests assert `shap_reasons` is absent. It was **not** imported. A mathematically exact SHAP
   for the frozen scorecard was implemented instead (`phase2/shadow_scorecard/linear_shap.py`).
-* Commit `a81b5a9` on those branches contains real-world financial documents. **Nothing from
-  it was imported.**
+* One commit on those branches contains real-world financial documents (identified in the separate,
+  non-published audit report). **Nothing from it was imported.**
 * The original local stashes (an `AuditLog` model; salary/utility parser work in progress) were
   not imported: `AuditEvent` on `main` supersedes `AuditLog`, and the stash parser changes are
   unreviewed work in progress.

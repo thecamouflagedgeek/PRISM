@@ -1,0 +1,38 @@
+# Changelog
+
+All changes after the import of original PRISM `main@4369405`. Dates are 2026-11-13.
+Each entry is one commit on `main`; full messages: `git log`. File-level analysis:
+[docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md](docs/deployment/COMPARISON_ORIGINAL_VS_DEPLOYMENT.md).
+
+## 1.0.0-deployment
+
+* `aa1486d` Import original PRISM main@4369405 (thecamouflagedgeek/PRISM)
+* `86ff244` Add Alembic migrations, validated configuration and new persistence models
+* `55ebef0` Persistent OTP auth, SMS provider interface, logout and explicit consent
+* `68d34df` Lender scoping, cross-applicant review, PDF metadata review, linear SHAP, readiness
+* `7898eda` Root tests: add path conftest; preserve stale unit_test.py separately
+* `013331d` Pin LF line endings repository-wide (.gitattributes)
+* `669bd8c` Deployment: Docker Compose stack, env templates, setup scripts, CI, README, e2e smoke test
+* `0ecc58c` Fix: load backend/.env before start-up configuration validation
+* `f701a37` Fix consent page: required consents could not be ticked; bureau option made honest
+* `bd8bee2` Security: upgrade pillow 13.0.0, cryptography 50.0.0, python-dotenv 1.2.2; npm audit fix
+* `707c263` Fix platform-dependent artefact hashes and test isolation (found by fresh-clone run)
+* (next commit) Documentation: changelog, testing report, comparison report, deployment manual, IIT Bombay TIH handover documents
+
+### Highlights
+* **Added:** Alembic migrations; DB-backed hashed OTP and sessions with lockout, cooldown, logout;
+  Twilio SMS adapter; explicit append-only consent with withdrawal and document deletion; Fernet
+  encryption at rest and a retention job; lender case scoping and masking; cross-applicant
+  duplicate review; PDF metadata review; exact linear SHAP for the frozen card scorecard;
+  `NOT_CONFIGURED` interfaces for EPFO/KYC/AML/bureau/AA; `/ready`, `/integrations/status`;
+  Docker Compose, setup scripts, CI, e2e smoke test.
+* **Fixed:** truncated wrapped bank narrations; unrecognised `Customer:` and pipe-separated identity
+  fields; consent read from process memory in `/assess`; pre-ticked consent; required consents
+  untickable; misleading bureau consent text; `.env` loaded too late; platform-dependent artefact
+  hashes; test dependence on the developer's shell and `.env`; `GET /consent` 500; exception text in
+  500 responses; vulnerable dependencies.
+* **Removed from the app (kept in `backend/legacy/`):** ten never-mounted route modules (six returned
+  hardcoded scores or validation results) and the broken `core/scorer.py`; suspicious `joLib`
+  dependency; UTF-16 root `requirements.txt`.
+* **Not imported:** 28 PDFs of unverified provenance and 4 bytecode files (see
+  `docs/deployment/ORIGINAL_IMPORT.md`).
