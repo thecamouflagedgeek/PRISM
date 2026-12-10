@@ -12,8 +12,16 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
-TRUE = {"1", "true", "yes", "on"}
+from dotenv import load_dotenv
+
+# Load backend/.env (if present) before anything reads the environment. Real
+# environment variables always win over the file (override=False), so
+# containers and CI are unaffected.
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
+
+TRUE ={"1", "true", "yes", "on"}
 VALID_ENVS = {"development", "test", "demo", "production"}
 
 

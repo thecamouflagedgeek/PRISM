@@ -258,3 +258,19 @@ def test_twilio_sender_reports_rejection_instead_of_claiming_delivery():
     ok = TwilioOtpSender(settings, client=httpx.Client(transport=httpx.MockTransport(
         lambda request: httpx.Response(201, json={"sid": "SMx"}))))
     ok.send("+919000000009", "123456")
+
+
+def test_backend_env_file_is_loaded_before_startup_validation(tmp_path):
+    """Regression (found by the fresh-clone test): main.py validated config before backend/.env was read."""
+    import subprocess, sys, textwrap
+    code = textwrap.dedent("""
+        import os, sys
+        os.environ.pop("PRISM_DATABASE_URL", None)
+        from dotenv import load_dotenv
+        import core.config as c
+        sys.exit(0 if c.load_dotenv is load_dotenv else 1)
+    """)
+    assert subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode == 0
+    source = (ROOT / "core" / "config.py").read_text()
+    assert 'load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)' in source
+    assert source.index("load_dotenv(") < source.index("def load_settings")
