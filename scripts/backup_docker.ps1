@@ -9,9 +9,11 @@
 # authenticator has to be set up again.
 # Restore replaces the current database and documents. The web UI is stopped meanwhile.
 param([string]$Restore = "")
-$ErrorActionPreference = "Stop"
+# Native tools (docker, git, npm) write progress to stderr; Windows PowerShell 5.1 would treat
+# that as an error under "Stop". Every native call is checked with $LASTEXITCODE instead.
+$ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
-Set-Location $Root
+Set-Location -ErrorAction Stop $Root
 . "$PSScriptRoot\common.ps1"
 $user = Read-EnvValue ".env" "POSTGRES_USER"; if (-not $user) { $user = "prism" }
 $db = Read-EnvValue ".env" "POSTGRES_DB"; if (-not $db) { $db = "prism" }
@@ -23,7 +25,7 @@ function Invoke-Checked([string]$What) {
 
 if (-not $Restore) {
     $target = Join-Path "backups" (Get-Date -Format "yyyyMMdd-HHmmss")
-    New-Item -ItemType Directory -Force $target | Out-Null
+    New-Item -ItemType Directory -Force -ErrorAction Stop $target | Out-Null
     Write-Step "Backing up to $target"
     Invoke-Checked "database dump" compose exec -T db pg_dump -U $user -d $db -Fc -f /tmp/prism.dump
     Invoke-Checked "copying the dump" compose cp db:/tmp/prism.dump "$target\prism.dump"
@@ -43,7 +45,9 @@ Invoke-Checked "copying the dump" compose cp "$Restore\prism.dump" db:/tmp/prism
 Invoke-Checked "database restore" compose exec -T db pg_restore -U $user -d $db --clean --if-exists --no-owner --single-transaction /tmp/prism.dump
 Invoke-Checked "cleaning up" compose exec -T db rm -f /tmp/prism.dump
 Invoke-Checked "copying the documents" compose cp "$Restore\documents.tar.gz" backend:/tmp/documents.tar.gz
-Invoke-Checked "documents restore" compose exec -T backend sh -c "find /data/documents -mindepth 1 -delete && tar -C /data -xzf /tmp/documents.tar.gz && rm -f /tmp/documents.tar.gz"
+Invoke-Checked "documents restore" compose exec -T backend sh -c "find /data/documents -mindepth 1 -delete && tar -C /data -xzf /tmp/documents.tar.gz"
+# docker compose cp writes the archive as root, so remove it as root.
+Invoke-Checked "cleaning up" compose exec -T -u root backend rm -f /tmp/documents.tar.gz
 Invoke-Checked "restarting the backend" compose restart backend
 Invoke-Checked "starting the web UI" compose up -d web
 Write-Ok "Restore finished. Run scripts\verify.ps1 to check."

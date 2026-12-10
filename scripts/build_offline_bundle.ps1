@@ -16,12 +16,14 @@ param(
     [string]$TesseractInstaller = "",
     [switch]$SkipImages
 )
-$ErrorActionPreference = "Stop"
+# Native tools (docker, git, npm) write progress to stderr; Windows PowerShell 5.1 would treat
+# that as an error under "Stop". Every native call is checked with $LASTEXITCODE instead.
+$ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
-Set-Location $Root
+Set-Location -ErrorAction Stop $Root
 . "$PSScriptRoot\common.ps1"
 if (-not $Out) { $Out = Join-Path (Split-Path -Parent $Root) "PRISM_offline_bundle" }
-New-Item -ItemType Directory -Force $Out, "$Out\images", "$Out\wheels\windows", "$Out\wheels\linux", "$Out\source", "$Out\installers" | Out-Null
+New-Item -ItemType Directory -Force -ErrorAction Stop $Out, "$Out\images", "$Out\wheels\windows", "$Out\wheels\linux", "$Out\source", "$Out\installers" | Out-Null
 $version = "1.0.0"
 $py = Find-Python312
 if (-not $py) { Fail "Python 3.12 is needed to download the wheels" }
@@ -59,7 +61,7 @@ try {
     npm run build; if ($LASTEXITCODE) { Fail "web build failed" }
 } finally { Pop-Location }
 if (Test-Path "$Out\web-dist") { Remove-Item -Recurse -Force "$Out\web-dist" }
-Copy-Item -Recurse prism-frontend\dist "$Out\web-dist"
+Copy-Item -ErrorAction Stop -Recurse prism-frontend\dist "$Out\web-dist"
 Write-Ok "web UI built"
 
 Write-Step "Packing the source code"
@@ -67,7 +69,7 @@ $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 $commit = (git rev-parse HEAD).Trim()
 git bundle create "$Out\source\prism.bundle" $branch
 if ($LASTEXITCODE) { Fail "git bundle failed" }
-if ($TesseractInstaller) { Copy-Item $TesseractInstaller "$Out\installers\" ; Write-Ok "Tesseract installer copied" }
+if ($TesseractInstaller) { Copy-Item -ErrorAction Stop $TesseractInstaller "$Out\installers\"; Write-Ok "Tesseract installer copied" }
 else { Write-Warn "No -TesseractInstaller given: download it separately for native Windows installs (docs\INSTALL.md)." }
 
 Write-Step "Writing checksums"

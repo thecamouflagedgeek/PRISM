@@ -151,7 +151,7 @@ def main():
     bank = r.json() if r.status_code == 200 else {}
     step(f"bank cash-flow assessment ({len(banks)} statements, {len(salaries)} salary slips, {len(utilities)} utility bills)",
          r.status_code == 200 and bank.get("score") is not None,
-         f"score={bank.get('score')} tier={bank.get('risk_tier')}" if bank else r.text[:200])
+         f"index score={bank.get('score')} (no risk tier: the index is not validated)" if bank else r.text[:200])
     if bank:
         coverage = (bank.get("fraud_findings") or {}).get("coverage") or {}
         step("cross-document identity check passed (names match on all documents)",

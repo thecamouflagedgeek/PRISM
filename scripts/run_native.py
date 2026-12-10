@@ -14,6 +14,7 @@ virtual-environment Python from the repository root.
     python scripts/run_native.py --migrate-only --seed-admin
     python scripts/run_native.py --print-database-url
     python scripts/run_native.py manage list       # user administration (scripts/manage_users.py)
+    python scripts/run_native.py purge --dry-run   # retention clean-up (scripts/purge_expired.py)
 """
 from __future__ import annotations
 
@@ -97,11 +98,11 @@ def resolve_database():
     return None, url
 
 
-def manage(arguments: list[str]) -> int:
-    """Run scripts/manage_users.py against this installation's database."""
+def backend_script(module: str, arguments: list[str]) -> int:
+    """Run a backend admin script (backend/scripts/...) against this installation's database."""
     server, url = resolve_database()
     try:
-        return subprocess.run([sys.executable, "-m", "scripts.manage_users", *arguments], cwd=BACKEND,
+        return subprocess.run([sys.executable, "-m", module, *arguments], cwd=BACKEND,
                               env={**os.environ, "PRISM_DATABASE_URL": url}).returncode
     finally:
         if server:
@@ -111,7 +112,9 @@ def manage(arguments: list[str]) -> int:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["manage"]:
-        return manage(argv[1:])
+        return backend_script("scripts.manage_users", argv[1:])
+    if argv[:1] == ["purge"]:
+        return backend_script("scripts.purge_expired", argv[1:])
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--migrate-only", action="store_true")
     p.add_argument("--print-database-url", action="store_true")

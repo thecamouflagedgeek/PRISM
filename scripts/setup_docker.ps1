@@ -13,9 +13,11 @@ param(
     [string]$PublicUrl = "http://localhost:8080",
     [string]$BundleDir = ""
 )
-$ErrorActionPreference = "Stop"
+# Native tools (docker, git, npm) write progress to stderr; Windows PowerShell 5.1 would treat
+# that as an error under "Stop". Every native call is checked with $LASTEXITCODE instead.
+$ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
-Set-Location $Root
+Set-Location -ErrorAction Stop $Root
 . "$PSScriptRoot\common.ps1"
 
 Write-Step "Checking prerequisites"
@@ -64,7 +66,8 @@ if ($healthy -lt 3) { docker compose ps; Fail "PRISM did not become healthy with
 Write-Ok "All three containers are healthy"
 
 Write-Step "Creating the administrator"
-docker compose exec backend python -m scripts.manage_users seed-admin
+$tty = @(); if ([Console]::IsInputRedirected) { $tty = @("-T") }
+docker compose exec @tty backend python -m scripts.manage_users seed-admin
 if ($LASTEXITCODE) { Fail "creating the administrator failed" }
 
 $url = Read-EnvValue ".env" "PRISM_PUBLIC_URL"

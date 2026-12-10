@@ -7,6 +7,8 @@
 # restored documents cannot be read; without the same PRISM_SECRET_KEY every authenticator has
 # to be set up again. Restore replaces the current database and documents.
 set -eu
+# Git Bash on Windows would rewrite container paths such as /tmp/x; harmless on Linux.
+export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 USER_NAME=$(sed -n 's/^POSTGRES_USER=//p' .env 2>/dev/null); USER_NAME=${USER_NAME:-prism}
 DB_NAME=$(sed -n 's/^POSTGRES_DB=//p' .env 2>/dev/null); DB_NAME=${DB_NAME:-prism}
@@ -34,8 +36,9 @@ docker compose exec -T db pg_restore -U "$USER_NAME" -d "$DB_NAME" --clean --if-
   || fail "database restore failed"
 docker compose exec -T db rm -f /tmp/prism.dump
 docker compose cp "$SOURCE/documents.tar.gz" backend:/tmp/documents.tar.gz
-docker compose exec -T backend sh -c "find /data/documents -mindepth 1 -delete && tar -C /data -xzf /tmp/documents.tar.gz && rm -f /tmp/documents.tar.gz" \
+docker compose exec -T backend sh -c "find /data/documents -mindepth 1 -delete && tar -C /data -xzf /tmp/documents.tar.gz" \
   || fail "documents restore failed"
+docker compose exec -T -u root backend rm -f /tmp/documents.tar.gz  # docker compose cp writes it as root
 docker compose restart backend
 docker compose up -d web
 echo "Restore finished. Run sh scripts/verify.sh to check."

@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr poppler-utils
-      - run: pip install -r backend/requirements-dev.txt
+      - run: pip install -r backend/requirements.lock
       - name: Backend tests (isolated database created per run, migrated with Alembic)
         working-directory: backend
         env: { PRISM_TEST_DATABASE_URL: "postgresql://prism:prism@localhost:5432/prism" }
@@ -24,7 +24,7 @@ jobs:
       - name: Dependency vulnerability audit
         # protobuf advisories PYSEC-2026-1805/1806 are an accepted risk: protobuf is pinned <5.27 by
         # ortools<9.12 (optbinning 0.20.1, needed to load the hash-protected binning.pkl) and PRISM
-        # never parses untrusted protobuf input. See docs/deployment/KNOWN_LIMITATIONS.md.
+        # never parses untrusted protobuf input. See docs/KNOWN_LIMITATIONS.md.
         run: pip install pip-audit && pip-audit -r backend/requirements.txt --ignore-vuln PYSEC-2026-1805 --ignore-vuln PYSEC-2026-1806
   frontend:
     runs-on: ubuntu-latest
@@ -42,15 +42,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create .env as the deployment manual instructs (generated secrets)
+      - name: Set up with the Linux setup script (generates .env, builds, starts, creates the admin)
+        run: sh scripts/setup_docker.sh --admin-phone 9000000001 --admin-email admin@example.org
+      - name: Health check
+        run: sh scripts/verify.sh
+      - name: End-to-end test (synthetic documents, authenticator sign-in)
         run: |
-          cp .env.example .env
-          KEY=$(python3 -c "import base64,os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
-          SALT=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
-          sed -i -e "s|^PRISM_DOCUMENT_ENCRYPTION_KEY=.*|PRISM_DOCUMENT_ENCRYPTION_KEY=$KEY|" -e "s|^PRISM_ACCOUNT_REFERENCE_SALT=.*|PRISM_ACCOUNT_REFERENCE_SALT=$SALT|" .env
-      - run: docker compose up --build -d --wait
-      - run: curl -fsS http://localhost:8080/api/ready
-      - run: docker compose logs backend > backend.log
-      - run: pip install httpx && python scripts/e2e_smoke.py --base-url http://localhost:8080/api --otp-command "docker compose logs backend"
+          pip install httpx pyotp
+          python scripts/e2e_smoke.py --base-url http://localhost:8080/api \
+            --lender-setup-command "docker compose exec -T backend python -m scripts.manage_users add --phone {phone} --role lender --name CI-Lender"
+      - name: Backup and restore
+        run: |
+          sh scripts/backup_docker.sh
+          sh scripts/backup_docker.sh --restore "backups/$(ls backups | tail -1)"
+          sh scripts/verify.sh
       - if: always()
         run: docker compose logs

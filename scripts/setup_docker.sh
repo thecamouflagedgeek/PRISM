@@ -6,6 +6,8 @@
 # the offline bundle if there is one (otherwise builds them), starts the stack, waits until
 # it is healthy, creates the first administrator and prints the address to open.
 set -eu
+# Git Bash on Windows would rewrite container paths such as /tmp/x; harmless on Linux.
+export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 ADMIN_PHONE=""; ADMIN_EMAIL=""; ADMIN_NAME="PRISM administrator"; PUBLIC_URL="http://localhost:8080"
 BUNDLE_DIR="${PRISM_BUNDLE_DIR:-}"
@@ -72,7 +74,8 @@ done
 ok "All three containers are healthy"
 
 step "Creating the administrator"
-docker compose exec backend python -m scripts.manage_users seed-admin || fail "creating the administrator failed"
+TTY=""; [ -t 0 ] || TTY=-T
+docker compose exec $TTY backend python -m scripts.manage_users seed-admin || fail "creating the administrator failed"
 
 printf '\n'
 ok "PRISM is running: $(sed -n 's/^PRISM_PUBLIC_URL=//p' .env)"
