@@ -305,3 +305,13 @@ def test_web_server_never_lets_a_browser_keep_an_old_page():
     # An add_header inside a location block would silently drop the server-level security headers.
     for block in conf.split("location ")[1:]:
         assert "add_header" not in block.split("}")[0]
+
+
+def test_every_backend_setting_reaches_the_docker_container():
+    """Settings the guides say to change in .env must be passed through by docker-compose.yml."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    read = set(re.findall(r'"(PRISM_[A-Z0-9_]+)"', (root / "backend" / "core" / "config.py").read_text(encoding="utf-8")))
+    compose = set(re.findall(r"^\s+(PRISM_[A-Z0-9_]+):", (root / "docker-compose.yml").read_text(encoding="utf-8"), re.M))
+    internal = {"PRISM_SKIP_DOTENV", "PRISM_SQL_ECHO", "PRISM_DOCUMENT_STORAGE_ROOT", "PRISM_DATABASE_URL"}
+    assert read - internal - compose == set()
