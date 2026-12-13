@@ -97,6 +97,27 @@ def test_encrypted_statement_password_reaches_bank_assessment_route(postgres_dem
  result=response.json()
  assert result['score'] is not None and result['transaction_count']==2
 
+def test_missing_or_wrong_statement_password_is_named_and_never_echoed(postgres_demo,tmp_path,caplog):
+ from database.models import Consent, Document
+ from test_credit_card_document_assessment import multipart
+ plain=tmp_path/'plain.pdf';make_statement(plain)
+ document=fitz.open(plain);encrypted=tmp_path/'locked-statement.pdf'
+ document.save(encrypted,encryption=fitz.PDF_ENCRYPT_AES_256,owner_pw='test-owner',user_pw='test-reader');document.close()
+ state=postgres_demo;db=state['db'];headers={'session-id':state['borrower'].session_id}
+ consent=db.query(Consent).filter_by(application_id=state['application'].application_id).one()
+ consent.bank_consent=True;db.commit()
+ before=db.query(Document).count()
+ caplog.set_level('DEBUG')
+ for password,expected in [(None,'Password Required'),('not-the-password','Password Incorrect')]:
+  data={'assessment_profile':'auto'}
+  if password: data['statement_password']=password
+  response=state['client'].post('/assess/bank-cashflow',headers=headers,data=data,files=multipart([encrypted]))
+  assert response.status_code==422 and response.json()['detail'].startswith(expected),response.text
+  assert 'locked-statement.pdf' in response.text and 'not-the-password' not in response.text
+ assert 'not-the-password' not in caplog.text
+ assert db.query(Document).count()==before  # nothing is stored for a file that could not be opened
+
+
 def test_single_month_snapshot_can_use_reconciled_source_order_for_posted_dates():
  import pandas as pd
  from route.bank_cashflow_routes import _single_month_snapshot_order_valid

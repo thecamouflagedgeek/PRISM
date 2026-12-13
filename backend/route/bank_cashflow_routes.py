@@ -43,6 +43,28 @@ MAX_FILE_BYTES = 15 * 1024 * 1024
 logger = logging.getLogger("uvicorn.error")
 
 
+PASSWORD_MESSAGES = {
+    "PASSWORD_REQUIRED": "Password Required: {name} is password-protected. Enter the password your bank gave you "
+                         "for this PDF in the password box and upload it again. No score was generated.",
+    "PASSWORD_INCORRECT": "Password Incorrect: the password does not open {name}. Check it and try again. "
+                          "If you upload statements with different passwords, upload them one set at a time. "
+                          "No score was generated.",
+}
+
+
+def _pdf_password_problem(path: str, password: str | None) -> str | None:
+    """Say whether an encrypted PDF can be opened. The password is used only here, in memory."""
+    try:
+        with fitz.open(path) as document:
+            if not document.needs_pass:
+                return None
+            if not password:
+                return "PASSWORD_REQUIRED"
+            return None if document.authenticate(password) else "PASSWORD_INCORRECT"
+    except Exception:
+        return None  # not a readable PDF at all: the parser reports that
+
+
 def _supporting(file, category, app, db, ocr_engine):
     from phase2.credit_parser.document_extraction import extract_document_text
     from ingestion.identity import extract_person_name
@@ -55,6 +77,11 @@ def _supporting(file, category, app, db, ocr_engine):
     check_signature(suffix, data)
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp:
         temp.write(data)
+    if suffix == '.pdf' and _pdf_password_problem(temp.name, None):
+        os.unlink(temp.name)
+        return {'document_id': None, 'file_name': file.filename, 'document_type': category,
+                'assessment_role': 'SUPPORTING_ONLY_NOT_MODEL_INPUT',
+                'findings': ['PASSWORD_PROTECTED_SUPPORTING_DOCUMENT_NOT_SUPPORTED']}
     try:
         doc = db.query(Document).filter_by(application_id=app.application_id, document_hash=sha256(data).hexdigest()).first()
         if doc is None:
@@ -200,6 +227,9 @@ def _ingest(file: UploadFile, session, app, db, ocr_engine, password=None):
     temp = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
     try:
         temp.write(data); temp.close()
+        problem = _pdf_password_problem(temp.name, password) if suffix == ".pdf" else None
+        if problem:
+            raise HTTPException(422, PASSWORD_MESSAGES[problem].format(name=file.filename or "this statement"))
         digest = sha256(data).hexdigest()
         doc = db.query(Document).filter_by(application_id=app.application_id, document_hash=digest).first()
         if doc is None:
