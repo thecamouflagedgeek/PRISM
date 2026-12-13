@@ -188,6 +188,34 @@ def synonym_score(text_lower: str, synonyms: List[str]) -> int:
     return sum(1 for s in synonyms if s in text_lower)
 
 
+# Masked account numbers as some banks print them, e.g. 1234XXXXXXX5678.
+MASKED_ACCOUNT = re.compile(r"\b(?=[\dXx*]{9,18}\b)\d{3,}[Xx*]{3,}\d{3,}\b")
+ACCOUNT_NUMBER_LABEL = re.compile(r"^\s*(?:account|a/c|acct|acc)\.?\s*(?:number|no)\.?\s*[:\-]?\s*$", re.I)
+LONE_AMOUNT = re.compile(r"^\s*(-?[\d,]+\.\d{2})\s*(cr|dr)?\.?\s*$", re.I)
+
+
+def _next_value_line(lines, index):
+    """First non-empty line after a label, for PDFs that print the value below it."""
+    for following in lines[index + 1:index + 3]:
+        if following.strip():
+            return following.strip()
+    return None
+
+
+def _labelled_balance(lines, label_pattern):
+    for index, line in enumerate(lines):
+        if not re.search(label_pattern, line, re.I):
+            continue
+        amounts = find_all_amounts(line)
+        if amounts:
+            return clean_amount(amounts[-1])
+        match = LONE_AMOUNT.match(_next_value_line(lines, index) or "")
+        if match:
+            value = float(match.group(1).replace(",", ""))
+            return -value if (match.group(2) or "").lower() == "dr" else value
+    return None
+
+
 # ---------------------------------------------------------------------------
 # 3. TEXT EXTRACTOR
 # ---------------------------------------------------------------------------
@@ -281,9 +309,15 @@ class TextExtractor:
         if len(set(references)) == 1 and account_reference_salt:
             account_token = hmac.new(account_reference_salt.encode(), references[0].encode(), hashlib.sha256).hexdigest()
         numeric_references = set()
-        for line in text.splitlines():
+        lines = text.splitlines()
+        for index, line in enumerate(lines):
             if synonym_present(line.lower(), BANK_SYNONYMS["account_number"]):
-                numbers = re.findall(r"\b\d{9,18}\b", line)
+                numbers = re.findall(r"\b\d{9,18}\b", line) + [m.upper() for m in MASKED_ACCOUNT.findall(line)]
+                if not numbers and ACCOUNT_NUMBER_LABEL.match(line):
+                    # Many PDFs put the value on the line after "Account Number :".
+                    value = _next_value_line(lines, index)
+                    if value and (re.fullmatch(r"\d{9,18}", value) or MASKED_ACCOUNT.fullmatch(value)):
+                        numbers = [value.upper()]
                 numeric_references.update(numbers)
         if len(numeric_references) == 1 and account_reference_salt:
             account_token = hmac.new(account_reference_salt.encode(), next(iter(numeric_references)).encode(), hashlib.sha256).hexdigest()
@@ -325,20 +359,8 @@ class TextExtractor:
                 if pd.notna(start) and pd.notna(end) and start <= end:
                     statement_period = {"start": start.date().isoformat(), "end": end.date().isoformat()}
                     break
-        opening_balance = None
-        for line in text.splitlines():
-            if re.search(r"\b(?:opening\s+balance|open\s+bal|op\s+bal|brought\s+forward|balance\s+b/f)\b", line, re.I):
-                amounts = find_all_amounts(line)
-                if amounts:
-                    opening_balance = clean_amount(amounts[-1])
-                    break
-        statement_closing_balance = None
-        for line in text.splitlines():
-            if re.search(r"\b(?:closing\s+balance|close\s+bal|cl\s+bal|carried\s+forward|balance\s+c/f)\b", line, re.I):
-                amounts = find_all_amounts(line)
-                if amounts:
-                    statement_closing_balance = clean_amount(amounts[-1])
-                    break
+        opening_balance = _labelled_balance(lines, r"\b(?:opening\s+balance|open\s+bal|op\s+bal|brought\s+forward|balance\s+b/f)\b")
+        statement_closing_balance = _labelled_balance(lines, r"\b(?:closing\s+balance|close\s+bal|cl\s+bal|carried\s+forward|balance\s+c/f)\b")
         declared_pages = []
         for page_no, total in re.findall(r"\b(?:page|pg)\s*(\d+)\s*(?:of|/)\s*(\d+)\b", text, re.I):
             declared_pages.append((int(page_no), int(total)))

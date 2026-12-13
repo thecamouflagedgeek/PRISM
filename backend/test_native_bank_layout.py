@@ -201,6 +201,26 @@ def test_multiple_account_references_do_not_link(monkeypatch):
  meta=TextExtractor._safe_source_metadata('Account number: 11111111111\nAccount number: 22222222222','native_text',False)
  assert meta['account_reference_token'] is None
 
+def test_account_number_and_balances_printed_below_their_labels(monkeypatch):
+ from ingestion.universal_pipeline import TextExtractor
+ monkeypatch.setenv('PRISM_ACCOUNT_REFERENCE_SALT','test-only-reference-salt')
+ text=('Customer ID :\n2000000001\nAccount Number :\n1234XXXXXXX5678\nAccount Open Date :\n01-01-2015\n'
+       'Summary :\nOpening Balance :\n1,234.56 Cr\nClosing Balance :\n6,543.21 Cr\n')
+ meta=TextExtractor._safe_source_metadata(text,'native_text',False)
+ assert meta['account_reference_token'] is not None
+ assert meta['opening_balance']==1234.56 and meta['statement_closing_balance']==6543.21
+ same=TextExtractor._safe_source_metadata(text.replace('1,234.56','100.00'),'native_text',False)
+ other=TextExtractor._safe_source_metadata(text.replace('5678','5679'),'native_text',False)
+ assert same['account_reference_token']==meta['account_reference_token']!=other['account_reference_token']
+
+
+def test_overdrawn_balance_below_label_is_negative_and_unrelated_numbers_are_ignored(monkeypatch):
+ from ingestion.universal_pipeline import TextExtractor
+ monkeypatch.setenv('PRISM_ACCOUNT_REFERENCE_SALT','test-only-reference-salt')
+ meta=TextExtractor._safe_source_metadata('Account Type :\n123456789012\nOpening Balance\n500.00 Dr\n','native_text',False)
+ assert meta['account_reference_token'] is None and meta['opening_balance']==-500.0
+
+
 def test_descending_same_day_rows_across_pages_reconcile():
  import pandas as pd
  from route.bank_cashflow_routes import _observed_balance_validation
