@@ -146,6 +146,45 @@ recomputes the paper's metrics with scikit-learn from the committed test predict
 match the paper to its rounding (see `KNOWN_LIMITATIONS.md` for what this does and does not
 show).
 
+## Testing with real documents (13 Dec 2026)
+
+A team member's set of real bank statements, a salary slip and a utility bill was used to test
+a clean Docker install. The documents were never copied into the repository or committed, and
+were deleted from the test database afterwards. The fixes below came out of that test.
+
+**D31. Password-protected PDFs: supported for bank statements, not for supporting documents.**
+Indian banks often e-mail statements as password-protected PDFs, and a borrower would upload
+them exactly as received, so PRISM must open them. It already could: the upload page has a
+"Bank PDF password" box, and the backend opens the file in memory with that password. The
+password is sent with the upload only, is never written to the database, a file or a log, and
+is not returned in any response (a test checks the response and the log). Nothing is stored for
+a file that could not be opened. What changed: the message now says whether the password is
+missing or wrong, instead of "could not be read". One password is used for all bank statements
+in one upload, so statements with different passwords must be uploaded in separate runs.
+Password-protected salary slips and utility bills are not opened; they are listed with the
+finding `PASSWORD_PROTECTED_SUPPORTING_DOCUMENT_NOT_SUPPORTED` (see `KNOWN_LIMITATIONS.md`).
+
+**D32. Masked account numbers link statements.** Some banks print the account number as
+`1234XXXXXXX5678`. It is now accepted as the account reference that links one borrower's
+statements (stored only as a salted HMAC, as before). Two different accounts with the same
+first and last four digits would be linked by mistake; the holder-name check and the
+balance-continuity checks still apply.
+
+**D33. Bank statements alone are compared by holder name.** Before, names were compared only
+when a salary slip or utility bill was uploaded. Now two statements showing different holder
+names are refused even without them. Statements with no readable name are still accepted, as
+before.
+
+**D34. A statement without "Page X of Y" still cannot get the full-history index.** Five real
+monthly statements of one account read correctly but carry no page numbers, so PRISM cannot
+prove no page is missing. They get the observed-period snapshot score instead. This rule was
+kept on purpose (fail closed).
+
+**D35. Old PRISM copies on the same machine are detected, not removed.** `setup_docker` now
+stops if another Docker container already publishes the web port and names its folder;
+`verify` says when an older PRISM (without authenticator sign-in) is answering. The scripts do
+not stop other copies themselves, because they may hold someone's data.
+
 ## System-level installs
 
 None. Python packages went into the project's `.venv`, npm packages into

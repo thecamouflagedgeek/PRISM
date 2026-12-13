@@ -37,8 +37,9 @@ risk review; recalibration or retraining.
 
 ## 2. Document reading
 
-* **Extraction accuracy has not been measured** on real documents. It was tested only on the
-  synthetic documents in `samples/` and `tests/fixtures/`, where expected values are known.
+* **Extraction accuracy has not been measured systematically** on real documents. It is tested
+  automatically only on the synthetic documents in `samples/` and `tests/fixtures/`, where
+  expected values are known, and was checked by hand on one real set (table below).
 * The bank-statement parser handles digitally generated statements with Date / Narration /
   Debit / Credit / Balance columns. Other layouts fail safely ("Review Required"). Coverage of
   real Indian bank formats is not claimed.
@@ -46,6 +47,25 @@ risk review; recalibration or retraining.
 * Salary slips and utility bills are supporting evidence: their names are cross-checked against
   the bank statements and their figures are shown to the lender, but they do not change the
   index.
+
+**Results of a test with real documents (13 Dec 2026, one team member's set, not kept):**
+
+| Document | Result |
+|---|---|
+| Five monthly statements, one bank, password-protected | Read correctly with the password: transaction counts, monthly credit and debit totals, opening and closing balances and holder name all match the documents. Linked as one account. Snapshot score; full-history index withheld because the statements print no page numbers (`DECISIONS.md` D34). |
+| Two monthly statements from another bank, password-protected | Both read correctly after two fixes (last page with one row; values printed under their labels). Holder name read. |
+| One-page statement from a third bank | Read correctly (counts and totals). Opening balance in this layout ("Balance as on") is not read. For a joint account both names are joined into one, so it would not match either holder's other documents. |
+| Ten-page statement printed in a line-printer layout, and the same data as a `.RPT` text export | **Not supported.** The PDF fails safely with "Review Required"; `.rpt` uploads are refused (415). |
+| Salary slip photographed as a JPEG | OCR reads the name; month and net salary are now read. Gross pay and deductions in this layout are not. |
+| Gas bill (PDF) | **Not read.** The utility-bill reader understands only the labelled layout of the synthetic samples; this bill has no "utility bill" heading and no labels, and its name has no label, so it is listed as unreadable/unverified. |
+| Statements whose password was not available | Refused with "Password Required" / "Password Incorrect", as intended. |
+
+* Names must match exactly after removing titles and case. A spelling difference between two
+  documents of the same person (seen on the real gas bill) is reported as a mismatch.
+* Password-protected salary slips and utility bills cannot be opened (only bank statements
+  have a password box). One password applies to all bank statements in one upload.
+* Joint accounts: only one holder name is compared; a salary slip of the other joint holder is
+  reported as a different person.
 
 ## 3. Fraud and review flags
 
@@ -70,6 +90,10 @@ risk review; recalibration or retraining.
   and may need TRAI DLT registration (see `OTP_OPTIONS.md`).
 * Lender and admin accounts are managed from the command line. There is no admin web page.
 * Lenders are not grouped into organisations. Unassigned cases are visible to every lender.
+* At most 30 sign-in requests per hour come from one network address by default. In a room where
+  everyone shares one Wi-Fi address this is reached quickly; raise
+  `PRISM_OTP_MAX_PER_IP_PER_HOUR` in `.env` and run `docker compose up -d`. (Before 13 Dec 2026
+  this and nine other settings were silently ignored in the Docker install; now fixed.)
 
 ## 6. External services not connected
 
@@ -80,15 +104,17 @@ Aggregator, and portfolio sentiment (the repository's 20-row text sample has no 
 
 ## 7. Testing gaps
 
-* The browser UI was checked by build, lint and 13 unit tests. There are no browser-driven
-  end-to-end tests: the end-to-end test drives the same HTTP API the UI uses.
+* The browser UI is checked by build, lint and 15 unit tests, and was clicked through by hand
+  (sign-in with an authenticator code, consent, upload page, logout, lender case list and case
+  review). There are no automated browser tests: the end-to-end test drives the same HTTP API
+  the UI uses.
 * 89 research tests need datasets that are not in the repository (UCI, Berka, regenerated
   research outputs). They are excluded from the default run, not faked. One research test
   module (`backend/phase2/tests/test_phase2c.py`) cannot load because its baseline file was
   never committed.
 * Docker Compose and the native install were tested on Windows 11 (Docker Desktop with WSL 2).
-  The Linux scripts (`*.sh`) run in the GitHub Actions workflow on Ubuntu, which has not run
-  for this branch because it has not been pushed. They were not run on a real Linux server.
+  The Linux scripts (`*.sh`) run in the GitHub Actions workflow on Ubuntu. They were not run on
+  a real Linux server.
 * No load testing was done. The design is a single server and a single database.
 
 ## 8. Security and privacy

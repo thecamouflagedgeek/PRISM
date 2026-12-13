@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.1 (branch `final-handover`, 13 Dec 2026)
+
+Fixes from a clean Docker install tested with real documents (`docs/DECISIONS.md` D31 to D35).
+
+* Bank statements: values printed on the line below their label (account number, opening and
+  closing balance) are read; masked account numbers link statements; a last page with one
+  transaction next to a summary block is read; each statement in a snapshot may prove its own
+  row order with its balances.
+* Identity: holder names on bank statements are compared even without supporting documents;
+  "Name & Address" label recognised.
+* Password-protected PDFs: clear "Password Required" / "Password Incorrect" messages.
+* Payslips: month and net salary read when not written as "label: value".
+* Docker: rate limits, session length and other documented settings are passed to the backend.
+* Web: no stale page after an update (cache headers); Logout on the consent and upload pages.
+* Scripts: `setup_docker` stops if another container holds the web port; `verify` reports an
+  older PRISM version answering on the address.
+
 ## 1.1.0 (branch `final-handover`, 10 Dec 2026)
 
 Combined the official repository with the deployment copy and prepared it for handover to TIH
