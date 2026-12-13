@@ -35,6 +35,25 @@ def test_bank_only_does_not_require_cross_document_comparison():
     assert verify_document_identities([{'holder_name':None}], []) == {'status':'NOT_NEEDED','verified':True}
 
 
+def test_bank_statements_of_different_people_are_flagged_without_supporting_documents():
+    result = verify_document_identities(
+        [{'file_name': 'a.pdf', 'holder_name': 'usha shah'}, {'file_name': 'b.pdf', 'holder_name': 'ravi menon'},
+         {'file_name': 'c.pdf', 'holder_name': None}], [])
+    assert result['status'] == 'MISMATCH' and result['verified'] is False
+    assert result['mismatched_documents'] == ['b.pdf']
+
+
+def test_bank_statements_of_one_person_need_no_supporting_documents():
+    result = verify_document_identities(
+        [{'holder_name': 'usha shah'}, {'holder_name': 'usha shah'}, {'holder_name': None}], [])
+    assert result == {'status': 'NOT_NEEDED', 'verified': True}
+
+
+def test_name_and_address_label_with_value_on_next_line():
+    text = 'DETAILS OF STATEMENT\nName & Address :\nUSHA KIRAN SHAH\nC O EXAMPLE FLAT NO 12\nMUMBAI\nCustomer ID :\n123'
+    assert extract_person_name(text) == 'usha kiran shah'
+
+
 def test_selected_real_testing_statement_and_salary_mismatch_is_rejected(postgres_demo):
     from database.models import BankCashflowAssessment, Consent
     from test_credit_card_document_assessment import multipart

@@ -397,7 +397,8 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
         doc, digest, tx, meta, finding = _ingest(file, session, app, db, engine, password=statement_password)
         docs.append(doc); digests.append(digest); frames.append(tx); metadata.append(meta); findings.append(finding)
     from ingestion.identity import verify_document_identities
-    identity_check = verify_document_identities(metadata, supporting_documents)
+    named = [{**meta, 'file_name': finding.get('file_name')} for meta, finding in zip(metadata, findings)]
+    identity_check = verify_document_identities(named, supporting_documents)
     if not identity_check['verified']:
         problem = ('The names on these selected documents do not match: ' + ', '.join(identity_check['mismatched_documents'])
                    if identity_check['status'] == 'MISMATCH' else

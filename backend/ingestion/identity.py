@@ -6,7 +6,7 @@ import unicodedata
 IDENTITY_LABEL = re.compile(
     r"^\s*(account\s+holder(?:\s+name)?|name\s+of\s+account\s+holder|account\s+name|"
     r"customer\s+name|customer|consumer\s+name|billing\s+name|employee\s+name|"
-    r"applicant\s+name|payee\s+name|full\s+name|name)\s*[:\-]?\s*(.*?)\s*$", re.I)
+    r"applicant\s+name|payee\s+name|full\s+name|name\s*(?:&|and)\s*address|name)\s*[:\-]?\s*(.*?)\s*$", re.I)
 NON_NAME = re.compile(r"\b(?:account|savings|current|salary|customer|employee|consumer|bill|statement|branch|address|"
                       r"ifsc|micr|bank|inr|male|female|date|amount|department|designation)\b", re.I)
 TITLE = {"mr", "mrs", "ms", "miss", "dr", "shri", "smt", "kumari"}
@@ -59,6 +59,14 @@ def extract_person_name(text: str) -> str | None:
 def verify_document_identities(bank_metadata: list[dict], supporting_documents: list[dict]) -> dict:
     """Verify all supplied holder names without returning or storing the names."""
     if not supporting_documents:
+        # Bank statements alone do not need a readable name, but statements that show
+        # different holder names must not be combined into one applicant's assessment.
+        names = [(item.get("file_name") or "Bank statement", item.get("holder_name")) for item in bank_metadata]
+        known = [identity for _, identity in names if identity]
+        if len(set(known)) > 1:
+            return {"status": "MISMATCH", "verified": False,
+                    "mismatched_documents": [name for name, identity in names if identity and identity != known[0]],
+                    "unverified_documents": []}
         return {"status": "NOT_NEEDED", "verified": True}
     records = [(item.get("file_name") or "Bank statement", item.get("holder_name"))
                for item in bank_metadata]
