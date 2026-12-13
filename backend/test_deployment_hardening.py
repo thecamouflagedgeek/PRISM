@@ -295,3 +295,13 @@ def test_upload_with_wrong_file_signature_is_rejected():
     response = client.post("/assess/bank-cashflow", headers=h, files=[("statement_files", fake)])
     assert response.status_code == 415
     assert "does not match" in response.json()["detail"]
+
+
+def test_web_server_never_lets_a_browser_keep_an_old_page():
+    """After an update the browser must fetch the new index.html, not show the old app."""
+    conf = (Path(__file__).resolve().parents[1] / "prism-frontend" / "nginx.conf").read_text(encoding="utf-8")
+    assert 'default     "no-cache";' in conf
+    assert "~^/assets/" in conf and "add_header Cache-Control $prism_cache_control always;" in conf
+    # An add_header inside a location block would silently drop the server-level security headers.
+    for block in conf.split("location ")[1:]:
+        assert "add_header" not in block.split("}")[0]
