@@ -394,6 +394,14 @@ def _single_month_snapshot_order_valid(tx: pd.DataFrame, metadata: list[dict]) -
     return _observed_balance_validation(tx)
 
 
+def _snapshot_order_valid(frames: list[pd.DataFrame], metadata: list[dict], tx: pd.DataFrame) -> bool:
+    """Every statement must be in date order, or prove its own ledger order with its running balances."""
+    return (all(len(frame) == 1 and pd.to_datetime(frame['date'], errors='coerce').notna().all()
+                or _ordered_transactions([frame])
+                or _single_month_snapshot_order_valid(frame, [meta]) for frame, meta in zip(frames, metadata))
+            or _single_month_snapshot_order_valid(tx, metadata))
+
+
 @router.post("")
 async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
         salary_files: list[UploadFile] = File(default=[]), utility_files: list[UploadFile] = File(default=[]),
@@ -463,10 +471,8 @@ async def assess_bank_cashflow(statement_files: list[UploadFile] = File(...),
         "page_coverage_complete": all(m.get("declared_page_sequence_complete") is True for m in metadata),
         "complete_month_coverage": _months_fully_covered(metadata,
             sorted(pd.to_datetime(tx.date, errors="coerce", dayfirst=True).dropna().dt.to_period("M").astype(str).unique().tolist())),
-        "transaction_order_valid": (_ordered_transactions(frames) if assessment_profile == 'history' else (
-            all(len(frame) == 1 and pd.to_datetime(frame['date'], errors='coerce').notna().all()
-                or _ordered_transactions([frame]) for frame in frames)
-            or _single_month_snapshot_order_valid(tx, metadata))),
+        "transaction_order_valid": (_ordered_transactions(frames) if assessment_profile == 'history'
+                                    else _snapshot_order_valid(frames, metadata, tx)),
         "non_cashflow_adjustments_clear": not bool((internal_transfer | adjustment).any()),
         "internal_transfer_rows_requiring_review": int(internal_transfer.sum()),
         "refund_reversal_rows_requiring_review": int(adjustment.sum()),

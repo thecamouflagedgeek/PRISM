@@ -129,6 +129,20 @@ def test_single_month_snapshot_can_use_reconciled_source_order_for_posted_dates(
  tx.loc[2,'closing_balance']=51
  assert not _single_month_snapshot_order_valid(tx,metadata)
 
+def test_two_statements_can_each_prove_their_ledger_order_for_a_snapshot():
+ import pandas as pd
+ from route.bank_cashflow_routes import _snapshot_order_valid
+ def statement(month,doc):
+  return pd.DataFrame({'date':pd.to_datetime([f'2026-{month}-01',f'2026-{month}-03',f'2026-{month}-02']),
+   'amount':[100,20,30],'type':['CR','DR','DR'],'closing_balance':[100,80,50],
+   'source_page':[1,1,2],'source_line':[1,2,1],'source_document_id':[doc]*3})
+ frames=[statement('05','one'),statement('09','two')]
+ metadata=[{'statement_period':{'start':f'2026-{m}-01','end':f'2026-{m}-30'}} for m in ('05','09')]
+ assert _snapshot_order_valid(frames,metadata,pd.concat(frames,ignore_index=True))
+ frames[1].loc[2,'closing_balance']=51  # a broken balance chain in one statement still fails
+ assert not _snapshot_order_valid(frames,metadata,pd.concat(frames,ignore_index=True))
+
+
 def test_missing_amount_is_unknown():
  df=BankExtractor()._build_df([{'date':'01/01/2026','narration':'unknown','debit':None,'credit':None,'closing_balance':100,'source_page':1,'source_line':1}])
  assert df.amount.isna().all()
