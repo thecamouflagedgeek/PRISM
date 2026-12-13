@@ -65,6 +65,35 @@ def _pdf_password_problem(path: str, password: str | None) -> str | None:
         return None  # not a readable PDF at all: the parser reports that
 
 
+_LONE_AMOUNT = re.compile(r"^\s*(?:INR|Rs\.?|\u20b9)?\s*(\d[\d,]*\.\d{2})\s*$", re.I)
+
+
+def _salary_fields_without_colons(text: str) -> dict:
+    """Two common payslip forms the label: value reader misses (field -> (value, line number)).
+
+    "SALARY SLIP FOR THE MONTH OF SEPTEMBER, 2026", and "NET SALARY" with its amount on the
+    same line or alone on the line just after or just before it (photographed slips often
+    put the label under the figure).
+    """
+    found = {}
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        month = re.search(r"\b(?:salary\s+slip|pay\s*slip)\s+for\s+(?:the\s+)?month\s+of\s+([A-Za-z]{3,9})[\s,]+(\d{4})\b", line, re.I)
+        if month and 'salary_period' not in found:
+            found['salary_period'] = (f"{month[1].title()} {month[2]}", number)
+        if 'net_salary' in found or not re.match(r"^\s*net\s+(?:salary|pay)\b", line, re.I):
+            continue
+        same = re.search(r"(\d[\d,]*\.\d{2})", line)
+        candidates = [(same, number)] if same else []
+        for other in (number + 1, number - 1):
+            if 1 <= other <= len(lines):
+                candidates.append((_LONE_AMOUNT.match(lines[other - 1]), other))
+        match, at = next(((m, n) for m, n in candidates if m), (None, None))
+        if match:
+            found['net_salary'] = (float(match.group(1).replace(',', '')), at)
+    return found
+
+
 def _supporting(file, category, app, db, ocr_engine):
     from phase2.credit_parser.document_extraction import extract_document_text
     from ingestion.identity import extract_person_name
@@ -104,6 +133,12 @@ def _supporting(file, category, app, db, ocr_engine):
                 provenance[field] = {'page': page, 'line': line_no}
         if category == 'SALARY' and 'net_salary' in fields:
             fields['net_salary'] = float(re.sub(r'[^\d.]', '', fields['net_salary']))
+        if category == 'SALARY':
+            for field, (value, line_no) in _salary_fields_without_colons(text).items():
+                if field not in fields:
+                    fields[field] = value
+                    page_no = 1 + ''.join(text.splitlines(keepends=True)[:line_no - 1]).count('\f')
+                    provenance[field] = {'page': page_no, 'line': line_no}
         table_labels = ({'Gross pay': 'gross_salary', 'Total deductions': 'deductions'}
                         if category == 'SALARY' else {'TOTAL BILL': 'amount_due', 'Payment status': 'payment_status'})
         source_lines = text.splitlines()

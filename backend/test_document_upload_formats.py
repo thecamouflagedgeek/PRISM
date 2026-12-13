@@ -61,3 +61,14 @@ def test_llm_extraction_fails_cleanly_when_ollama_is_missing(monkeypatch):
     monkeypatch.setattr(subprocess, "run", missing)
     with pytest.raises(extractor.LlmUnavailable):
         extractor.call_llm("system", "user")
+
+
+def test_payslip_month_and_net_salary_without_colons_are_read():
+    from route.bank_cashflow_routes import _salary_fields_without_colons
+    photographed = ("NAME : MRS.USHA SHAH\nSALARY SLIP FOR THE MONTH OF SEPTEMBER, 2026\nBASIC SALARY 30000.00\n"
+                    "TOTAL 52000.00\nDeductions:\nTOTAL 2000.00\n50000.00\nNET SALARY\n")
+    found = _salary_fields_without_colons(photographed)
+    assert found['salary_period'][0] == 'September 2026' and found['net_salary'][0] == 50000.0
+    assert _salary_fields_without_colons("Net Pay INR 52,000.00")['net_salary'][0] == 52000.0
+    assert 'net_salary' not in _salary_fields_without_colons("NET SALARY\nsee attached sheet\nNAME : X")
+
