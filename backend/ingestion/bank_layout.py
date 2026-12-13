@@ -11,6 +11,7 @@ HEADERS = {'debit':{'debit','withdrawal','withdrawals'}, 'credit':{'credit','dep
 def extract_native_table(path, password=None):
     if Path(path).suffix.lower() != '.pdf': return None
     rows, rejected, columns = [], [], None
+    date_x = None  # left edge of the date column, once a page has shown it clearly
     with fitz.open(path) as document:
         if document.needs_pass and not document.authenticate(password or ''):
             raise ValueError('DOCUMENT_COULD_NOT_BE_READ: encrypted PDF requires a password')
@@ -50,9 +51,19 @@ def extract_native_table(path, password=None):
                     else:
                         cluster.append(word)
                 clusters.sort(key=len,reverse=True)
-                if len(clusters[0])<2 or (len(clusters)>1 and len(clusters[0])==len(clusters[1])):
+                # The last page of a statement can hold a single transaction
+                # next to a summary block with its own dates. Use the date
+                # column already seen on earlier pages when exactly one cluster
+                # sits in it; otherwise fail closed as before.
+                known=[group for group in clusters if date_x is not None and abs(group[0][0]-date_x)<=20]
+                if len(known)==1:
+                    dates=known[0]
+                elif len(clusters[0])<2 or (len(clusters)>1 and len(clusters[0])==len(clusters[1])):
                     rejected.append({'source_page':page_no,'reason':'REFLOWED_DATE_COLUMN'});continue
-                dates=clusters[0]
+                else:
+                    dates=clusters[0]
+            if len(dates)>=2 and max(w[0] for w in dates)-min(w[0] for w in dates)<=20:
+                date_x=min(w[0] for w in dates)
             # PRISM-Deployment fix: descriptions that wrap onto a line above or
             # below the date baseline (vertically centred table cells) were
             # truncated to the baseline line. Assign each off-baseline word in

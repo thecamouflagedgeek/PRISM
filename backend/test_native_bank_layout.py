@@ -112,6 +112,29 @@ def test_missing_amount_is_unknown():
  df=BankExtractor()._build_df([{'date':'01/01/2026','narration':'unknown','debit':None,'credit':None,'closing_balance':100,'source_page':1,'source_line':1}])
  assert df.amount.isna().all()
 
+def test_last_page_with_one_row_uses_date_column_from_earlier_pages(tmp_path):
+ # Last page: one transaction plus a summary block with a statement period.
+ source=tmp_path/'first-page.pdf';p=tmp_path/'last-page.pdf';make_statement(source)
+ d=fitz.open();base=fitz.open(source);d.insert_pdf(base);base.close();page=d.new_page()
+ page.insert_text((40,110),'03-Jan-2026');page.insert_text((140,110),'Interest')
+ page.insert_text((390,110),'412.00');page.insert_text((480,110),'1,00,412.00')
+ page.insert_text((150,160),'01/01/2026');page.insert_text((230,160),'31/01/2026')
+ d.save(p);d.close()
+ rows,meta=extract_native_table(p)
+ assert not meta['rejected_rows'] and len(rows)==3
+ assert rows.source_page.tolist()==[1,1,2] and rows.amount.tolist()[-1]==412
+
+
+def test_single_page_with_unaligned_dates_still_fails_closed(tmp_path):
+ p=tmp_path/'one-row.pdf';d=fitz.open();page=d.new_page()
+ for x,text in [(40,'Date'),(140,'Narration'),(300,'Debit'),(390,'Credit'),(480,'Balance')]:page.insert_text((x,80),text)
+ page.insert_text((40,110),'03-Jan-2026');page.insert_text((390,110),'412.00');page.insert_text((480,110),'1,412.00')
+ page.insert_text((150,160),'01/01/2026');page.insert_text((230,160),'31/01/2026')
+ d.save(p);d.close()
+ rows,meta=extract_native_table(p)
+ assert meta['rejected_rows'][0]['reason']=='REFLOWED_DATE_COLUMN'
+
+
 def test_multi_page_and_encrypted_inspection(tmp_path):
  p=tmp_path/'one.pdf';make_statement(p)
  document=fitz.open(p);document.insert_pdf(fitz.open(p));multi=tmp_path/'multi.pdf';document.save(multi);document.close()
