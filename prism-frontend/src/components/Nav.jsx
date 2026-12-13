@@ -95,8 +95,8 @@ export function Nav({ currentPage, onLogoClick, onLogout }) {
           </>
         )}
 
-        {/* Results Page Logout Button */}
-        {(currentPage === "results" || currentPage === "dashboard" || currentPage === "lenderDashboard") && (
+        {/* Logout: shown on every signed-in page that passes onLogout */}
+        {onLogout && (
           <button
             className="btn-outline"
             onClick={onLogout}

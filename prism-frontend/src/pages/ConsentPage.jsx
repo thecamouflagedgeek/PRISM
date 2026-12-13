@@ -54,7 +54,7 @@ const handleConsent = async () => {
 
   return (
     <div className="dot-grid" style={{ minHeight: "100vh" }}>
-      <Nav currentPage="consent" onLogoClick={() => go("landing")} />
+      <Nav currentPage="consent" onLogoClick={() => go("landing")} onLogout={() => go("landing")} />
 
       <div className="consent-layout" style={{ maxWidth: 1100, margin: "0 auto", padding: "64px 48px",
         display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 80, alignItems: "start" }}>

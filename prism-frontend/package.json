@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test:contracts": "node --test src/assessmentContract.test.js src/lenderAssessmentContract.test.js src/services/assessmentWorkflow.test.js",
+    "test:contracts": "node --test src/assessmentContract.test.js src/lenderAssessmentContract.test.js src/services/assessmentWorkflow.test.js src/navigation.test.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "npm run test:contracts"
