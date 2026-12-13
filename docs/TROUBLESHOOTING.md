@@ -50,6 +50,20 @@ There is no internet access. Use the offline bundle (`-BundleDir`, see `INSTALL.
 
 ## Signing in
 
+**Sign-in still uses the old code ("retrieve it from the backend console"), not the authenticator app**
+You are using an old copy of PRISM. Check these in order:
+* The branch. The authenticator app is only in `final-handover` until it is merged into `main`.
+  `git branch --show-current` must say `final-handover` (then `git pull`). A plain `git clone`
+  gives `main`, which still has the old sign-in.
+* Another PRISM copy on the same port. `docker ps` lists every running container; look at the
+  one that publishes `8080`. If it belongs to another folder (`docker inspect <name>` shows
+  `com.docker.compose.project.working_dir`), go to that folder and run `docker compose stop`.
+  Old copies restart by themselves whenever Docker Desktop starts until they are stopped.
+  `verify` reports "an OLDER PRISM version" in this case, and `setup_docker` refuses to start.
+* The browser. Reload with Ctrl+F5, or open the address in a private window.
+* `PRISM_OTP_PROVIDER` in `.env` (Docker) or `backend/.env` (native) must be `totp` or empty.
+  After changing it run `docker compose up -d` (a plain restart does not re-read `.env`).
+
 **The authenticator code is always rejected**
 * The phone's clock is wrong. Codes depend on the time. Set the phone and the server to automatic
   time. A difference of more than about 30 seconds breaks sign-in.
