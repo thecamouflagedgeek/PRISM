@@ -22,6 +22,12 @@ if [ -n "$READY" ]; then
 else
   warn "not ready (/api/ready). See: docker compose logs backend  (native: backend/backend.log)"
 fi
+METHOD_CODE=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "$URL/api/auth/method" 2>/dev/null)
+case "$METHOD_CODE" in
+  200) ok "sign-in method: $(field "$(curl -fsS -m 15 "$URL/api/auth/method" | tr -d ' ')" provider)" ;;
+  404) warn "this server is an OLDER PRISM version without authenticator sign-in (it prints codes in the backend console). Another PRISM copy is probably using this port: run 'docker ps' and stop the old one (docs/TROUBLESHOOTING.md)" ;;
+  *) warn "could not read the sign-in method (/api/auth/method -> $METHOD_CODE)" ;;
+esac
 STATUS=$(curl -fsS -m 15 "$URL/api/integrations/status" 2>/dev/null | tr -d ' ')
 SIGN=$(printf '%s' "$STATUS" | sed -n 's/.*\({"key":"sign_in_codes"[^}]*}\).*/\1/p')
 case "$SIGN" in

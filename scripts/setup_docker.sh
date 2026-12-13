@@ -54,6 +54,17 @@ else
   ok ".env created with new random secrets (mode 600; keep it private and backed up)"
 fi
 
+step "Checking that the web port is free"
+WEB_PORT=$(sed -n 's/^PRISM_WEB_PORT=//p' .env); WEB_PORT=${WEB_PORT:-8080}
+OWN=$(docker compose ps -q 2>/dev/null | cut -c1-12)
+for id in $(docker ps -q --filter "publish=$WEB_PORT"); do
+  case " $(echo $OWN) " in *" $(echo "$id" | cut -c1-12) "*) continue ;; esac
+  NAME=$(docker inspect --format '{{.Name}}' "$id" | sed 's|^/||')
+  FOLDER=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id")
+  fail "port $WEB_PORT is already used by container '$NAME'${FOLDER:+ from $FOLDER}. This is often an older PRISM copy, and the browser would reach it instead of this one. Stop it first (cd to that folder, then: docker compose stop), or choose another port with PRISM_WEB_PORT in .env."
+done
+ok "no other container is using port $WEB_PORT"
+
 step "Getting the container images"
 BUILD=--build
 if [ -n "$BUNDLE_DIR" ] && [ -f "$BUNDLE_DIR/images/prism-images.tar" ]; then

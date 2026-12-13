@@ -44,6 +44,20 @@ if (Test-Path .env) {
     Write-Ok ".env created with new random secrets (keep this file private and backed up)"
 }
 
+Write-Step "Checking that the web port is free"
+$webPort = Read-EnvValue ".env" "PRISM_WEB_PORT"; if (-not $webPort) { $webPort = "8080" }
+$own = @(docker compose ps -q 2>$null | ForEach-Object { $_.Substring(0, 12) })
+foreach ($id in @(docker ps -q --filter "publish=$webPort")) {
+    if ($own -contains $id.Substring(0, 12)) { continue }
+    $labels = docker inspect --format "{{json .Config.Labels}}" $id | ConvertFrom-Json
+    $name = (docker inspect --format "{{.Name}}" $id).TrimStart('/')
+    $folder = $labels.'com.docker.compose.project.working_dir'
+    Fail ("Port $webPort is already used by container '$name'" + $(if ($folder) { " from $folder" } else { "" }) +
+          ". This is often an older PRISM copy, and the browser would reach it instead of this one. " +
+          "Stop it first (cd to that folder, then: docker compose stop), or choose another port with PRISM_WEB_PORT in .env.")
+}
+Write-Ok "no other container is using port $webPort"
+
 Write-Step "Getting the container images"
 $build = "--build"
 if ($BundleDir -and (Test-Path "$BundleDir\images\prism-images.tar")) {

@@ -36,11 +36,17 @@ if ($r.Status -eq 200) {
     if ($r.Body.ocr -eq "available") { Write-Ok "OCR (Tesseract) available" } else { Write-Warn "OCR: $($r.Body.ocr)" }
 } else { Write-Warn "not ready (/api/ready -> $($r.Status)). See the backend log."; $failed++ }
 
+$m = Get-Json "/api/auth/method"
+if ($m.Status -eq 200) { Write-Ok "sign-in method: $($m.Body.provider) ($($m.Body.channel))" }
+elseif ($m.Status -eq 404) {
+    Write-Warn "this server is an OLDER PRISM version without authenticator sign-in (it prints codes in the backend console). Another PRISM copy is probably using this port: run 'docker ps' and stop the old one (docs\TROUBLESHOOTING.md)"; $failed++
+} else { Write-Warn "could not read the sign-in method (/api/auth/method -> $($m.Status))"; $failed++ }
+
 $s = Get-Json "/api/integrations/status"
 if ($s.Status -eq 200) {
     $sign = $s.Body.integrations | Where-Object { $_.key -eq "sign_in_codes" }
     if ($sign.configured) { Write-Ok "sign-in: $($sign.provider) configured" } else { Write-Warn "sign-in provider '$($sign.provider)' is not fully configured (docs\OTP_OPTIONS.md)"; $failed++ }
-}
+} else { Write-Warn "could not read /api/integrations/status ($($s.Status))"; $failed++ }
 
 if ($failed) { Write-Host "$failed problem(s) found. See docs\TROUBLESHOOTING.md" -ForegroundColor Red; exit 1 }
 Write-Host "PRISM is healthy." -ForegroundColor Green
